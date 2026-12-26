@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { SUN_DIR } from './shared.js';
+import { RIG, SHUT, SEAL } from './rig.js';
+import { animatePortrait } from './portrait.js';
+import * as stage from './stage.js';
+import * as body from './body.js';
+import { Actor } from './actor.js';
+import { createFilm } from './film.js';
+import { renderSound, Player } from './sound.js';
+
+const { camera } = stage;
+const ORBIT_SECONDS = 32;
+const FOV = 34;
+const START = 0.55; // open on a three-quarter view of his face
+const params = new URLSearchParams(location.search); // ?a=degrees&t=seconds freezes a frame
+const rad = THREE.MathUtils.degToRad;
+
+// ---- portrait ------------------------------------------------------------
+const look = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+// ?cam=distance,height,targetX,targetY,targetZ,fov overrides the orbit for close inspection.
+const inspect = params.get('cam')?.split(',').map(Number);
+// ?at=x,z,degrees stands him somewhere else; the camera goes with him.
+const at = (params.get('at') ?? '0,0,0').split(',').map(Number);
+function placeCamera(angle) {
+  if (inspect) {
+    const [d, h, x, y, z, fov = FOV] = inspect;
+    camera.position.set(x + Math.sin(angle) * d, h, z + Math.cos(angle) * d); look.set(x, y, z); stage.setLens(fov);
+  } else {
+    // Drop low and look up a little when facing the sun, rise when it is behind.
+    const sunAz = Math.atan2(SUN_DIR.x, SUN_DIR.z), toSun = Math.cos(angle - sunAz - Math.PI);
+    const s = THREE.MathUtils.smoothstep(toSun, 0.2, 1);
+    const portrait = Math.max(1, 1.25 / camera.aspect);
+    const r = (2.36 + 0.16 * Math.cos(angle * 2)) * portrait, y = THREE.MathUtils.lerp(0.74, 0.36, s);
+    camera.position.set(Math.sin(angle) * r, y, Math.cos(angle) * r); look.set(0, THREE.MathUtils.lerp(0.47, 0.56, s), 0.0);
+    stage.setLens(FOV);
+  }
+  camera.position.x += at[0]; camera.position.z += at[1]; look.x += at[0]; look.z += at[1];
+  camera.lookAt(look); camera.updateMatrixWorld();
+}
+function draw(t, angle, snap) {
+  placeCamera(angle); stage.standAt(at[0], at[1], rad(at[2]));
+  animatePortrait(t, stage.eyeInDogFrame(), snap);
+  if (params.has('head')) RIG.uHeadRot.value.set(...params.get('head').split(',').map((d) => rad(+d))), RIG.uGaze.value.set(0, 0); // ?head=yaw,pitch,roll
+  stage.render(t);
+}
+// Dev view: holds one posture so it can be looked at from any side. Used by tools/shoot.mjs.
+function showPosture(name, angle, { seal, cam = [1.9, 0.5, 0.3], face = {}, tweak = {}, fov = 34 } = {}) {
+  const c = { ...body.POSTURES[name], ...tweak }, root = { x: 0, y: 0, z: 0, heading: 0 };
+  stage.standAt(0, 0, 0);
+  const paws = body.REST_SOLE.map((_, i) => ({ ...body.pawState(), pos: body.pawTarget(c, root, i) }));
+  body.solveBody(c, root, paws, stage.pose);
+  for (const k in RIG) if (k !== 'uBones') { const v = RIG[k].value; if (v.set) v.set(0, 0, 0); else RIG[k].value = 0; }
+  RIG.uSeal.value.set(...(seal ?? SEAL));
+  RIG.uPant.value.set(face.jaw ?? SHUT, 0); RIG.uTongue.value = face.tongue ?? 0; RIG.uBlink.value = face.blink ?? 0;
+  const [d, h, y, z = 0] = cam;
+  camera.position.set(Math.sin(angle) * d, h, Math.cos(angle) * d + z); stage.setLens(fov); camera.lookAt(look.set(0, y, z)); camera.updateMatrixWorld();
+  stage.render(3);
+  return `${name} ${Math.round(angle * 57.3)}° strain ${stage.pose.strain.toFixed(3)}`;
+}
+// Dev view: one moment of a performance, with the camera held at an angle to him (or fixed in the field with `still`).
+function showMoment(perf, t, { angle = Math.PI / 2, dist = 1.9, h = 0.45, y = 0.3, fov = 34, still } = {}) {
+  const now = perf.show(t, stage.pose), r = now.root, a = still ? angle : r.heading + angle, x = still ? still[0] : r.x, z = still ? still[1] : r.z;
+  stage.followPose(r.heading); camera.position.set(x + Math.sin(a) * dist, h, z + Math.cos(a) * dist); stage.setLens(fov); camera.lookAt(look.set(x, y, z)); camera.updateMatrixWorld();
+  stage.render(t); return t.toFixed(2);
+}
+// ---- film --------------------------------------------------------------------
+// The film is built the first time it is played. `clock` is its only notion of time: playing moves it, scrubbing sets it.
+const $ = (id) => document.getElementById(id), ui = document.body.classList;
+const sound = new Player();
+let film, mode = 'portrait', clock = 0, playing = false, last = 0, veil = 1, veilTo = 1, onDark = null, idleAt = 0;
+const getFilm = () => {
+  if (film) return film;
+  film = createFilm(stage);
+  $('shots').innerHTML = film.shots.slice(1).map((s) => `<i style="left:${(s.start / film.duration) * 100}%"></i>`).join('');
+  $('track').setAttribute('aria-valuemax', film.duration.toFixed(1));
+  renderSound(film, film.hear).then((b) => { sound.buffer = b; }, (e) => console.warn('The film will be silent:', e));
+  return film;
+};
+const setPlaying = (on) => { playing = on; ui.toggle('paused', !on); $('toggle').setAttribute('aria-label', on ? 'Pause' : 'Play'); if (!on) sound.stop(); wakeBar(); };
+const seek = (t) => { clock = Math.min(film.duration, Math.max(0, t)); wakeBar(); };
+const jump = (by) => { const i = film.shotAt(clock).index, back = by < 0 && clock - film.shots[i].start > 0.6 ? 0 : by; seek(film.shots[Math.min(film.shots.length - 1, Math.max(0, i + back))].start + 0.001); };
+const wakeBar = () => { idleAt = performance.now() + 2200; ui.remove('idle'); };
+const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function mute(on) { sound.mute(on); ui.toggle('muted', on); $('mute').setAttribute('aria-label', on ? 'Unmute' : 'Mute'); }
+// Fades to black, does something, and fades up again.
+function through(fn) { if (onDark) return; veilTo = 0; ui.add('busy'); onDark = fn; }
+function openFilm(at = 0, play = true) {
+  getFilm(); mode = 'film'; clock = at; setPlaying(play); $('play').hidden = true; $('bar').hidden = false;
+}
+function openPortrait() { setPlaying(false); film?.leave(); mode = 'portrait'; $('bar').hidden = true; $('play').hidden = false; ui.remove('idle'); }
+
+$('play').onclick = () => { sound.wake(); through(() => openFilm()); };
+$('leave').onclick = () => through(openPortrait);
+$('toggle').onclick = () => toggle();
+$('mute').onclick = () => { sound.wake(); mute(!sound.muted); };
+function toggle() { sound.wake(); if (!playing && clock > film.duration - 0.1) clock = 0; setPlaying(!playing); }
+stage.renderer.domElement.addEventListener('click', () => { if (mode === 'film') toggle(); });
+addEventListener('pointermove', () => { if (mode === 'film') wakeBar(); });
+{ // scrubbing
+  const track = $('track'), at = (e) => { const r = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * film.duration; };
+  const hint = (t) => { const s = film.shotAt(t); $('tip').textContent = `${s.index + 1}. ${s.name}  ${minutes(t)}`; $('tip').style.left = `${(t / film.duration) * 100}%`; };
+  let resume = false;
+  track.onpointerdown = (e) => { track.setPointerCapture(e.pointerId); track.classList.add('drag'); resume = playing; setPlaying(false); seek(at(e)); hint(clock); };
+  track.onpointermove = (e) => { hint(at(e)); if (track.classList.contains('drag')) seek(at(e)); };
+  track.onpointerup = track.onpointercancel = () => { if (track.classList.contains('drag')) { track.classList.remove('drag'); setPlaying(resume); } };
+}
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || mode !== 'film' || onDark) return;
+  const onButton = e.target.closest?.('button'), k = e.key;
+  if (k === ' ' || k === 'k') { if (onButton && k === ' ') return; toggle(); }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') { const d = k === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) { setPlaying(false); seek(clock + d / 24); } else seek(clock + d); }
+  else if (k === 'ArrowUp' || k === '[') jump(-1);
+  else if (k === 'ArrowDown' || k === ']') jump(1);
+  else if (k >= '1' && k <= String(film.shots.length)) seek(film.shots[+k - 1].start + 0.001);
+  else if (k === 'Home') seek(0);
+  else if (k === 'm') mute(!sound.muted);
+  else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
+  else if (k === 'Escape') through(openPortrait);
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
+
+// ---- the loop --------------------------------------------------------------------
+function frame(ms) {
+  const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
+  veil += Math.sign(veilTo - veil) * Math.min(Math.abs(veilTo - veil), dt / 0.45);
+  if (onDark && veil <= 0) { const f = onDark; onDark = null; f(); veilTo = 1; ui.remove('busy'); last = performance.now(); }
+  stage.post.veil = veil * veil * (3 - 2 * veil);
+  stage.adapt(ms);
+  if (mode === 'portrait') return draw(ms / 1000, START + (ms / 1000 / ORBIT_SECONDS) * Math.PI * 2);
+  if (playing) {
+    clock += dt; sound.follow(clock);
+    if (clock >= film.duration) { clock = film.duration; playing = false; sound.stop(); through(openPortrait); veil = 0; }
+    if (ms > idleAt) ui.add('idle');
+  }
+  film.show(clock);
+  const u = clock / film.duration; $('fill').style.transform = `scaleX(${u})`; $('knob').style.left = `${u * 100}%`;
+  const label = minutes(clock); if ($('clock').textContent !== label) { $('clock').textContent = label; $('track').setAttribute('aria-valuenow', clock.toFixed(0)); $('track').setAttribute('aria-valuetext', `${label}, ${film.shotAt(clock).name}`); }
+}
+if (params.has('a')) {           // one still of the portrait
+  const f = () => draw(+(params.get('t') ?? 3), rad(+params.get('a')), true);
+  f(); addEventListener('resize', f); requestAnimationFrame(f);
+} else {
+  if (params.has('film')) openFilm(+(params.get('t') ?? 0), !params.has('t')); // ?film plays it, ?film&t=12 holds on that moment
+  else $('play').hidden = false;
+  stage.renderer.setAnimationLoop(frame);
+}
+
+// Hooks for inspecting single frames and timing the GPU.
+Object.assign(window, { dogScene: { ...stage, draw, at, RIG, THREE, showPosture, showMoment, Actor, body, getFilm, sound, renderSound } });

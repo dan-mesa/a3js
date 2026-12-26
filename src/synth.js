@@ -1,0 +1,65 @@
+// Worker: writes the film's sound sample by sample from noise and sine waves. See sound.js for what goes in.
+const RATE = 44100, { min, max, sin, cos, tan, PI, exp, abs, hypot, floor, sqrt } = Math, TAU = PI * 2;
+const clamp = (x, a, b) => min(b, max(a, x));
+
+onmessage = ({ data: { duration, events, track, step } }) => {
+  const N = Math.ceil(duration * RATE), dry = [new Float32Array(N), new Float32Array(N)], echo = [new Float32Array(N), new Float32Array(N)];
+  let seed = 11; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const NOISE = new Float32Array(1 << 17); for (let i = 0; i < NOISE.length; i++) NOISE[i] = rand() * 2 - 1;
+  // The recorded motion, `step` numbers per frame at 60 fps: near, pan, breath, breath speed, pant, speed, tail speed, tail height.
+  const frames = track.length / step, at = (t, k) => { const f = clamp(t * 60, 0, frames - 1.001), i = floor(f); return track[i * step + k] + (track[(i + 1) * step + k] - track[i * step + k]) * (f - i); };
+
+  // A place in the stereo field: how loud straight to the ear, and how much goes to the echo.
+  const place = (pan, direct, far) => { const a = (clamp(pan, -1, 1) + 1) * PI / 4; return [cos(a) * direct * 1.3, sin(a) * direct * 1.3, cos(a) * far, sin(a) * far]; };
+  const his = (t, far = 0.05) => place(at(t, 1) * 0.6, clamp(at(t, 0), 0.22, 1.25), far);
+  const put = (to, i, v) => { dry[0][i] += v * to[0]; dry[1][i] += v * to[1]; if (to[2]) { echo[0][i] += v * to[2]; echo[1][i] += v * to[3]; } };
+  const shape = (u, a, d) => (u < a ? u / a : exp(-(u - a) * 3.2 / d));
+  // A burst of noise in one band, which may slide from f to f2.
+  const hiss = (to, t, { a = 0.004, d = 0.08, gain = 1, f = 2000, f2 = f, q = 0.8 }) => {
+    const i0 = floor(t * RATE), n = floor((a + d * 1.8) * RATE); if (i0 < 0 || i0 + n >= N) return; let lo = 0, bp = 0, g = 0, r = floor(rand() * 1e5); const k = 1 / q;
+    for (let i = 0; i < n; i++) { if (!(i & 31)) g = tan(PI * f * (f2 / f) ** min(1, i / RATE / (a + d)) / RATE); const x = NOISE[(r + i) & 131071], h = (x - lo - (k + g) * bp) / (1 + g * (g + k)), b = bp + g * h; bp = b + g * h; const l = lo + g * b; lo = l + g * b; put(to, i0 + i, b * k * gain * shape(i / RATE, a, d)); }
+  };
+  const tone = (to, t, { f = 100, f2 = f, a = 0.003, d = 0.1, gain = 1, soft = 0 }) => {
+    const i0 = floor(t * RATE), n = floor((a + d * 2) * RATE); if (i0 < 0 || i0 + n >= N) return; let p = 0;
+    for (let i = 0; i < n; i++) { const u = i / RATE; p += TAU * f * (f2 / f) ** min(1, u / (a + d)) / RATE; put(to, i0 + i, (sin(p) + soft * sin(p * 2)) * gain * shape(u, a, d) * min(1, (n - i) / 200)); }
+  };
+  // Noise that runs the whole film, its loudness and pitch steered by a function of time.
+  const bed = (to, q, steer) => { let lo = 0, bp = 0, g = 0, v = 0, dv = 0, r = floor(rand() * 1e5); const k = 1 / q, out = [0, 0];
+    for (let i = 0; i < N; i++) { if (!(i & 255)) { steer(i / RATE, out); dv = (out[0] - v) / 256; g = tan(PI * out[1] / RATE); } v += dv; const x = NOISE[(r + i + (i >> 17) * 7919) & 131071], h = (x - lo - (k + g) * bp) / (1 + g * (g + k)), b = bp + g * h; bp = b + g * h; const l = lo + g * b; lo = l + g * b; const s = b * k * v; dry[0][i] += s * to[0]; dry[1][i] += s * to[1]; } };
+
+  // ---- the field ----------------------------------------------------------------
+  for (const [pan, f, gain] of [[-0.8, 320, 0.085], [0.8, 390, 0.085], [0.1, 2600, 0.013]]) bed(place(pan, 1, 0), 0.45, (t, o) => { const k = max(0.12, 0.55 + 0.3 * sin(t * 0.42 + pan * 3) + 0.2 * sin(t * 1.13 + f)); o[0] = gain * k; o[1] = f * (0.8 + 0.4 * k); });
+  // Birds: a few voices, each with its own phrase, spaced out and far off.
+  const birds = [
+    { pan: -0.75, gain: 0.026, every: [3.2, 6], sing: (to, t) => { const n = 3 + floor(rand() * 3), f = 3300 + rand() * 500; for (let i = 0; i < n; i++) tone(to, t + i * 0.17, { f: f * (i % 2 ? 1.14 : 1), f2: f * (i % 2 ? 1.02 : 1.2), a: 0.02, d: 0.085 }); } },             // a tit's two notes
+    { pan: 0.65, gain: 0.022, every: [4.5, 8], sing: (to, t) => { let u = t; for (let i = 0, n = 5 + floor(rand() * 5); i < n; i++) { const f = 2300 + rand() * 2100, d = 0.05 + rand() * 0.12; tone(to, u, { f, f2: f * (0.75 + rand() * 0.6), a: 0.015, d }); u += d + 0.03 + rand() * 0.05; } } },            // a warbler, quick and thin
+    { pan: 0.25, gain: 0.026, every: [7, 12], sing: (to, t) => { for (let i = 0; i < 3; i++) { const f = 1650 + rand() * 500; tone(to, t + i * 0.42, { f, f2: f * (1 + (rand() - 0.35) * 0.4), a: 0.05, d: 0.26, soft: 0.12 }); } } },   // a blackbird, slow and round
+    { pan: -0.35, gain: 0.022, every: [15, 22], sing: (to, t) => { for (const [k, d] of [[0, 0.18], [0.24, 0.34], [0.72, 0.16], [0.95, 0.16]]) tone(to, t + k, { f: 505, f2: 465, a: 0.05, d: d * 1.1 }); } },                               // a wood pigeon
+  ];
+  birds.forEach((b, i) => { const to = place(b.pan, b.gain, b.gain * 1.8); for (let t = 0.4 + i * 1.1 + rand(); t < duration - 2; t += b.every[0] + rand() * (b.every[1] - b.every[0])) b.sing(to, t); });
+
+  // ---- him -----------------------------------------------------------------------------
+  const grassy = (to, t, dur, gain) => { for (let u = 0; u < dur; u += 0.018 + rand() * 0.05) hiss(to, t + u, { a: 0.006, d: 0.03 + rand() * 0.07, f: 2200 + rand() * 4200, q: 1.1, gain: gain * (0.25 + rand() * 0.75) * sin(PI * clamp(u / dur, 0.08, 0.92)) }); };
+  const MAKE = {
+    // Far away, a ball bouncing to a stop.
+    thud: (e) => { const to = place(-0.35, 0.5, 0.9); [0, 0.34, 0.56, 0.70].forEach((k, i) => { const g = e.gain * [1, 0.55, 0.3, 0.15][i]; tone(to, e.t + k, { f: 235, f2: 120, d: 0.075, gain: 0.36 * g }); tone(to, e.t + k, { f: 610, f2: 420, d: 0.03, gain: 0.12 * g }); hiss(to, e.t + k, { f: 900, d: 0.05, gain: 0.16 * g }); }); },
+    flick: (e) => { const to = his(e.t); for (const k of [0, 0.045, 0.09, 0.15]) hiss(to, e.t + k, { d: 0.026, f: 1500, f2: 800, q: 0.7, gain: 0.26 - k }); },
+    step: (e) => { const to = his(e.t); tone(to, e.t - 0.005, { f: 120, f2: 62, d: 0.06, gain: 0.24 * e.gain }); hiss(to, e.t - 0.012, { a: 0.01, d: 0.07, f: 620, q: 0.6, gain: 0.30 * e.gain }); grassy(to, e.t - 0.03, 0.12, 0.17 * e.gain); },
+    rustle: (e) => grassy(his(e.t), e.t, e.dur ?? 0.6, 0.17 * e.gain),
+    settle: (e) => { const to = his(e.t); tone(to, e.t, { f: 105, f2: 52, d: 0.14, gain: 0.32 * e.gain }); hiss(to, e.t, { a: 0.02, d: 0.2, f: 460, q: 0.5, gain: 0.26 * e.gain }); grassy(to, e.t - 0.08, 0.45, 0.19 * e.gain); },
+    grab: (e) => { const to = his(e.t); tone(to, e.t, { f: 340, f2: 210, d: 0.045, gain: 0.18 }); hiss(to, e.t, { f: 1300, f2: 700, d: 0.07, gain: 0.28 }); hiss(to, e.t + 0.09, { a: 0.02, d: 0.09, f: 900, gain: 0.12 }); },
+    bounce: (e) => { const to = his(e.t, 0.12); tone(to, e.t, { f: 250, f2: 125, d: 0.07, gain: 0.42 * e.gain }); hiss(to, e.t, { f: 1100, d: 0.05, gain: 0.2 * e.gain }); grassy(to, e.t, 0.14, 0.14 * e.gain); },
+    // In, in, in ... and one long breath out.
+    sniff: (e) => { const to = his(e.t); for (let k = 0; k < e.dur - 0.08; k += 1 / 5.6) { hiss(to, e.t + k, { a: 0.03, d: 0.045, f: 1500, f2: 2700, q: 1.3, gain: 0.42 }); hiss(to, e.t + k + 0.09, { a: 0.02, d: 0.05, f: 800, f2: 500, q: 0.9, gain: 0.14 }); } hiss(to, e.t + e.dur + 0.08, { a: 0.03, d: 0.22, f: 700, f2: 420, q: 0.6, gain: 0.32 }); },
+    // Breath drawn in, a small creak of a whine, breath let go.
+    yawn: (e) => { const to = his(e.t, 0.08), d = e.dur, t = e.t + d * 0.42; hiss(to, e.t, { a: d * 0.5, d: d * 0.25, f: 700, f2: 1500, q: 0.9, gain: 0.16 }); hiss(to, e.t + d * 0.72, { a: 0.08, d: 0.5, f: 1100, f2: 380, q: 0.7, gain: 0.3 });
+      const i0 = floor(t * RATE), n = floor(0.68 * RATE); let p = 0; for (let i = 0; i < n; i++) { const u = i / RATE, f = u < 0.28 ? 610 * (1080 / 610) ** (u / 0.28) : 1080 * (520 / 1080) ** ((u - 0.28) / 0.4); p += TAU * (f + 14 * sin(TAU * 17 * u)) / RATE; put(to, i0 + i, (sin(p) + 0.45 * sin(2 * p) + 0.18 * sin(3 * p)) * 0.045 * min(1, u / 0.15) * min(1, (0.68 - u) / 0.25)); } },
+  };
+  for (const e of events) MAKE[e.type]?.(e);
+  const near = (t) => clamp(at(t, 0), 0, 1.2), mid = place(0, 1, 0);
+  // Slow breathing: a hush in, a longer sigh out. Panting: quick and light. Tail: swishing through the grass.
+  bed(mid, 0.8, (t, o) => { const v = at(t, 3), still = clamp(1 - at(t, 5) * 2, 0, 1) * (1 - at(t, 4)); o[0] = clamp(v * v * 0.055, 0, 0.075) * near(t) ** 2 * still * (v < 0 ? 1 : 0.55); o[1] = v < 0 ? 470 : 900; });
+  bed(mid, 0.8, (t, o) => { const p = sin((t + 1.5) * 3.1 * TAU + PI / 2); o[0] = at(t, 4) * near(t) * 0.085 * abs(p) ** 2.2 * (p > 0 ? 1 : 0.55); o[1] = p > 0 ? 1200 : 1900; });
+  bed(mid, 0.6, (t, o) => { o[0] = clamp((at(t, 6) - 0.9) * 0.022, 0, 0.05) * (at(t, 7) < 0.2 ? 1.5 : 0.7) * near(t); o[1] = 2100; });
+  postMessage({ dry, echo }, [...dry, ...echo].map((x) => x.buffer));
+};
