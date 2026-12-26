@@ -27,11 +27,12 @@ const duty = (v) => lerp(0.62, 0.42, trotness(v));
 const landing = (v) => { const k = trotness(v); return { HL: 0, FL: lerp(0.25, 0.5, k), HR: 0.5, FR: lerp(0.75, 1, k) }; };
 
 // Extra channels on top of the posture controls.
-const FACE = { jaw: SHUT, tongue: 0, lid: 0, earL: 0, earR: 0, aimL: 0, aimR: 0, pant: 0, breath: 1, rate: 0.30, wag: 0, wagHz: 2.2, look: 0, tilt: 0, sniff: 0, gazeX: 0, gazeY: 0, shake: 0, dx: 0, dz: 0 };
+const FACE = { jaw: SHUT, tongue: 0, lid: 0, earL: 0, earR: 0, aimL: 0, aimR: 0, pant: 0, breath: 1, rate: 0.30, wag: 0, wagHz: 2.2, look: 0, tilt: 0, sniff: 0, bite: 0, gazeX: 0, gazeY: 0, shake: 0, dx: 0, dz: 0 };
 const CHANNELS = [...CONTROLS, ...Object.keys(FACE)];
 
-// Where a ball sits when he carries it, in the sculpted pose.
-export const BALL_R = 0.033;
+// His toy (toy.js): the height of its middle when it lies on the grass, and where his teeth take hold, the top of its back.
+export const REST = 0.034, GRIP = V(0, 0.012, -0.010);
+// Where it sits when he carries it, in the sculpted pose.
 export const MOUTH = V(...headToWorld([0, -0.066, 0.102]));                    // between his front teeth: resting on the lower jaw, against the upper lip
 
 export class Actor {
@@ -40,7 +41,7 @@ export class Actor {
     this.start = { ...POSTURES[posture], ...FACE };
     this.tracks = Object.fromEntries(CHANNELS.map((k) => [k, []]));
     this.steps = LEG_NAMES.map((_, i) => [{ t0: -1, t1: -0.5, lift: 0, pos: pawTarget(this.start, { y: 0, ...this.home }, i), yaw: heading }]);
-    this.looks = []; this.events = []; this.bumps = []; this.blinks = []; this.balls = [];
+    this.looks = []; this.events = []; this.bumps = []; this.blinks = []; this.toys = [];
   }
 
   // ---- building blocks -----------------------------------------------------
@@ -224,15 +225,15 @@ export class Actor {
   trotTo(points, o = {}) { return this.travel(points, { gait: 'trot', ...o }); }
   walkTo(points, o = {}) { return this.travel(points, { gait: 'walk', ...o }); }
 
-  // ---- the ball --------------------------------------------------------------------------
-  // Where the root must stand, facing `heading`, for his mouth to come down on a ball.
-  standFor(ball, heading) { const m = this.reachDown(); return [ball.x - Math.sin(heading) * m.z, ball.z - Math.cos(heading) * m.z]; }
-  // Lowers his head until his mouth is at ball height; finds the pose once.
+  // ---- his toy --------------------------------------------------------------------------
+  // Where the root must stand, facing `heading`, for his mouth to come down on a toy.
+  standFor(toy, heading) { const m = this.reachDown(); return [toy.x - Math.sin(heading) * m.z, toy.z - Math.cos(heading) * m.z]; }
+  // Lowers his head until his mouth is at the toy's back; finds the pose once.
   reachDown() {
     if (this.grab) return this.grab;
     const pose = new Pose(), root = { x: 0, y: 0, z: 0, heading: 0 }, paws = LEG_NAMES.map((_, i) => ({ ...pawState(), pos: REST_SOLE[i].clone() })), p = V();
     const at = (d) => { const c = { ...POSTURES.sniff, cy: POSTURES.sniff.cy - d, fz: 0.145 }; solveBody(c, root, paws, pose); pose.point(BONE.head, MOUTH, p); return c; };
-    let lo = -0.06, hi = 0.14; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; at(m); if (p.y > BALL_R + 0.010) lo = m; else hi = m; }
+    let lo = -0.06, hi = 0.14; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; at(m); if (p.y > REST + GRIP.y) lo = m; else hi = m; }
     const c = at((lo + hi) / 2);
     this.grab = { controls: c, z: p.z, y: p.y }; return this.grab;
   }
@@ -243,28 +244,37 @@ export class Actor {
     this.event('sniff', 0.45, { dur: dur + 0.1, gain: 0.8 });
     return this.wait(0.6 + dur);
   }
-  pickUp(ball, { lift = 0.7 } = {}) {
+  pickUp({ lift = 0.7 } = {}) {
     const g = this.reachDown().controls, k = ['cy', 'cz', 'cp', 'hy', 'np', 'nl', 'hdp'], low = Object.fromEntries(k.map((c) => [c, g[c]]));
     this.to({ jaw: 0.36, tongue: 0 }, 0, 0.24).to(low, 0.06, 0.34); this.wait(0.42);
     this.to({ jaw: CARRY_JAW }, 0, 0.12, 'out'); this.wait(0.12);
-    this.balls.push({ t: this.t, held: true }); this.event('grab', -0.02, { gain: 0.8 });
+    this.toys.push({ t: this.t, held: true }); this.event('grab', -0.02, { gain: 0.8 });
     this.to({ np: g.np + 0.05 }, 0, 0.12); this.shape('stand', ['cp', 'cz', 'nl'], 0.10, lift).to({ cy: 0.445, hy: 0.43 }, 0.10, lift).to({ np: -0.05, hdp: -0.04, tl: 0.95 }, 0.12, lift + 0.08, 'push');
     return this.wait(lift + 0.15);
   }
-  drop(ball) {
+  // One bite on the squeaker: jaws loosen, snap down, hold, and let it fill again.
+  squeak({ hold = 0.1, gain = 0.8 } = {}) {
+    const np = this.value('np', this.t), e = this.value('earL', this.t), up = 0.13, back = up + 0.07 + hold;
+    this.to({ jaw: CARRY_JAW + 0.10, bite: -0.6, np: np - 0.05 }, 0, up).to({ jaw: BITE_JAW, bite: 1 }, up, 0.07, 'out').to({ np: np + 0.11 }, up, 0.10, 'out');
+    this.to({ jaw: CARRY_JAW, bite: 0 }, back, 0.15).to({ np }, back, 0.24); this.ears(e + 0.16, 0.6, up, 0.09).ears(e, 0.2, back + 0.05, 0.25);
+    this.event('squeak', up + 0.02, { gain, dur: 0.07 + hold }); return this.wait(back + 0.15);
+  }
+  drop() {
     const g = this.reachDown().controls, half = (k, f) => lerp(POSTURES.stand[k], g[k], f);
     this.to({ cy: half('cy', 0.35), cp: half('cp', 0.5), np: half('np', 0.62), hdp: 0.50, nl: half('nl', 0.6) }, 0, 0.42); this.wait(0.40);
-    this.to({ jaw: 0.34 }, 0, 0.13, 'out'); this.wait(0.09); this.balls.push({ t: this.t, held: false }); this.wait(0.22);
+    this.to({ jaw: 0.34 }, 0, 0.13, 'out'); this.wait(0.09); this.toys.push({ t: this.t, held: false }); this.wait(0.22);
     this.to({ jaw: -0.05 }, 0, 0.25);
     this.to({ cy: 0.44, hy: 0.43, cp: 0, nl: 1, np: -0.08, hdp: 0 }, 0.12, 0.55); return this.wait(0.5);
   }
 
   // ---- recording --------------------------------------------------------------------------
-  // `ball`: where it lies before he finds it. Returns a Performance.
-  record(seconds, { ball = V(0, BALL_R, 2) } = {}) { return new Performance(this, seconds, ball); }
+  // `toy`: where it lies before he finds it, and `facing`, which way it points. Returns a Performance.
+  record(seconds, { toy = V(0, REST, 2), facing = 0 } = {}) { return new Performance(this, seconds, toy, facing); }
 }
-export const CARRY_JAW = 0.17;
+export const CARRY_JAW = 0.17, BITE_JAW = 0.02;
 
+// How the toy ends up lying across his mouth, seen from his own head; how hard he tosses it down; and which way it faces once it lands.
+const UP = V(0, 1, 0), CARRY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 1.05, 0, 'YXZ')), TOSS = 0.62, LANDS = 0.45;
 const HEAD_AIM = V(...headToWorld([0, 0.01, 0.06]));
 export const pawAt = (list, t, out, trot) => {
   let i = list.length - 1; while (i > 0 && t < list[i].t0) i--;
@@ -282,22 +292,22 @@ export const pawAt = (list, t, out, trot) => {
   return out;
 };
 
-const POSE_SIZE = BONES.length * 7, SWAY = BONES.length * 3, EXTRA = 40, STRIDE = POSE_SIZE + SWAY + EXTRA;
+const POSE_SIZE = BONES.length * 7, SWAY = BONES.length * 3, EXTRA = 44, STRIDE = POSE_SIZE + SWAY + EXTRA;
 class Spring { constructor(hz, damp, n = 1) { this.w = hz * TAU; this.d = damp; this.x = new Float64Array(n); this.v = new Float64Array(n); }
   step(i, target, dt, push = 0) { const n = 3, h = dt / n; for (let k = 0; k < n; k++) { this.v[i] += ((target - this.x[i]) * this.w * this.w - 2 * this.d * this.w * this.v[i] + push) * h; this.x[i] += this.v[i] * h; } return this.x[i]; } }
 
 export class Performance {
-  constructor(actor, seconds, ball) {
+  constructor(actor, seconds, toy, facing) {
     this.seconds = seconds; this.frames = Math.ceil(seconds * FPS) + 2; this.data = new Float32Array(this.frames * STRIDE); this.events = actor.events.sort((a, b) => a.t - b.t); this.steps = actor.steps; this.strain = 0;
-    this.#run(actor, ball);
+    this.#run(actor, toy, facing);
   }
-  #run(A, ballStart) {
+  #run(A, toyStart, facing) {
     const dt = 1 / FPS, pose = new Pose(), c = {}, paws = LEG_NAMES.map(() => pawState()), n = BONES.length;
     const smooth = new Spring(7.5, 1, CONTROLS.length), head = new Spring(1.6, 0.92, 3), ear = new Spring(4.2, 0.28, 4), fur = new Spring(2.6, 0.34, n * 3), tail = new Spring(1.9, 0.42, 2), push = new Spring(2.6, 1), lid = 0;
     const was = Array.from({ length: n }, () => V()), vel = Array.from({ length: n }, () => V()), p = V(), a = V(), headVel = V(), headWas = V(), headAcc = V();
     let wagPhase = 0, breathPhase = 0, pantPhase = 0, sniffPhase = 0, headingWas = null, nextBlink = 2.2, blinkSeed = 3;
     const rand = () => { blinkSeed = (blinkSeed * 16807) % 2147483647; return blinkSeed / 2147483647; }, blinks = [...A.blinks];
-    const ball = { pos: ballStart.clone(), vel: V(), rot: new THREE.Quaternion(), held: false, spin: V() };
+    const toy = { pos: toyStart.clone(), vel: V(), rot: new THREE.Quaternion().setFromAxisAngle(UP, facing), held: false, flop: new Spring(2.4, 0.26, 3), squeeze: new Spring(7, 0.55, 1), was: V() };
     CONTROLS.forEach((k, i) => { smooth.x[i] = A.value(k, 0); });
     head.x.set([A.value('hdw', 0), A.value('hdp', 0), 0]);
     const warm = 90;                                                          // let the springs settle before the first frame
@@ -360,7 +370,7 @@ export class Performance {
         if (f < 0) continue;
         D.set([pose.pos[i].x, pose.pos[i].y, pose.pos[i].z, pose.rot[i].x, pose.rot[i].y, pose.rot[i].z, pose.rot[i].w], o + i * 7); D.set([s0 * q, s1 * q, s2 * q], o + POSE_SIZE + i * 3);
       }
-      this.#ball(A, ball, pose, t, f >= 0 ? dt : 0);
+      this.#toy(A, toy, pose, t, f >= 0 ? dt : 0, F.bite);
       if (f < 0) continue;
       // Blinks: any that were asked for, plus his own when his eyes are open.
       if (t > nextBlink) { if (F.lid < 0.4) blinks.push({ t, dur: 0.15 }); nextBlink = t + 1.6 + rand() * 3.2; }
@@ -368,23 +378,34 @@ export class Performance {
       const x = o + POSE_SIZE + SWAY;
       D.set([root.x, root.z, root.heading, F.jaw + panting * 0.03, panting * -0.05, F.tongue, shut, e[0], e[1], m[0], m[1],
         clamp(eyeW + F.gazeX, -0.34, 0.34) / 0.7, clamp(eyeP + F.gazeY, -0.24, 0.18), breath * 0.026 * F.breath + panting * 0.012 + sniffing * 0.012,
-        ball.pos.x, ball.pos.y, ball.pos.z, ball.rot.x, ball.rot.y, ball.rot.z, ball.rot.w, ball.held ? 1 : 0, v, c.cy, c.hy, ...paws.flatMap((w) => [w.pos.x, w.pos.y, w.pos.z]), breath * F.breath, F.pant], x);
+        toy.pos.x, toy.pos.y, toy.pos.z, toy.rot.x, toy.rot.y, toy.rot.z, toy.rot.w, toy.held ? 1 : 0, v, c.cy, c.hy, ...paws.flatMap((w) => [w.pos.x, w.pos.y, w.pos.z]), breath * F.breath, F.pant, ...toy.flop.x, toy.squeeze.x[0]], x);
     }
     this.blinks = blinks;
   }
-  #ball(A, b, pose, t, dt) {
-    let held = false, since = -1; for (const e of A.balls) if (t >= e.t) { held = e.held; since = e.t; }
+  #toy(A, b, pose, t, dt, bite) {
+    let held = false, since = -1; for (const e of A.toys) if (t >= e.t) { held = e.held; since = e.t; }
+    b.was.copy(b.vel);
     if (held) {
-      const p = pose.point(BONE.head, MOUTH), q = pose.rot[BONE.head];
-      if (!b.held) { b.grip = q.clone().invert().multiply(b.rot); b.from = b.pos.clone(); }
-      const u = ss(0, 0.1, t - since), next = b.from.clone().lerp(p, u); if (dt) b.vel.copy(next).sub(b.pos).divideScalar(dt); b.pos.copy(next); b.rot.copy(q).multiply(b.grip); b.held = true; return;
+      const q = pose.rot[BONE.head];
+      if (!b.held) { b.grip = q.clone().invert().multiply(b.rot); b.from = b.pos.clone(); b.held = true; }
+      b.rot.copy(q).multiply(b.grip.clone().slerp(CARRY, ss(0.15, 0.75, t - since)));                       // he shifts it to a comfortable hold as his head comes up
+      const next = pose.point(BONE.head, V(0, 0, -0.014 * ss(0.15, 0.75, t - since)).add(MOUTH)).sub(GRIP.clone().applyQuaternion(b.rot)); next.lerpVectors(b.from, next, ss(0, 0.12, t - since));
+      if (dt) b.vel.copy(next).sub(b.pos).divideScalar(dt); b.pos.copy(next);
+    } else if (b.held) {                                                                                      // let go, with a little toss forward
+      const h = A.rootAt(t).heading; b.held = false; b.free = true; b.vel.multiplyScalar(0.4); b.vel.y = Math.min(b.vel.y, -0.1); b.vel.x += Math.sin(h) * TOSS; b.vel.z += Math.cos(h) * TOSS;
+      b.lie = new THREE.Quaternion().setFromAxisAngle(UP, h + LANDS);
     }
-    if (b.held) { b.held = false; b.vel.multiplyScalar(0.4); b.vel.y = Math.min(b.vel.y, -0.1); const r = A.rootAt(t); b.vel.x += Math.sin(r.heading) * 0.42; b.vel.z += Math.cos(r.heading) * 0.42; b.free = true; }
-    if (!b.free || !dt) return;
-    b.vel.y -= 9.8 * dt; b.pos.addScaledVector(b.vel, dt);
-    if (b.pos.y < BALL_R) { b.pos.y = BALL_R; if (b.vel.y < -0.35) { A.events.push({ type: 'bounce', t, gain: Math.min(1, -b.vel.y / 2.4) }); b.vel.y *= -0.42; } else b.vel.y = 0; b.vel.x *= 0.86; b.vel.z *= 0.86; }
-    if (b.pos.y <= BALL_R + 0.002) { const d = Math.exp(-dt * 1.7); b.vel.x *= d; b.vel.z *= d; if (Math.hypot(b.vel.x, b.vel.z) < 0.02) b.vel.set(0, b.vel.y, 0); }
-    const s = Math.hypot(b.vel.x, b.vel.z); if (s > 1e-4) b.rot.premultiply(new THREE.Quaternion().setFromAxisAngle(V(b.vel.z / s, 0, -b.vel.x / s), (s * dt) / BALL_R));
+    if (b.free && !b.held && dt) {
+      b.vel.y -= 9.8 * dt; b.pos.addScaledVector(b.vel, dt); b.rot.slerp(b.lie, 1 - Math.exp(-dt * (b.pos.y < REST + 0.03 ? 16 : 5)));
+      if (b.pos.y < REST) {                                                                                 // stuffing hardly bounces: it flops, and the grass holds it
+        b.pos.y = REST; if (b.vel.y < -0.35) { A.events.push({ type: 'flop', t, gain: Math.min(1, -b.vel.y / 2.2) }); b.squeeze.v[0] += 2.5; for (const i of [0, 1, 2]) b.flop.v[i] += [0, -9, 0][i]; b.vel.y *= -0.16; } else b.vel.y = 0;
+        b.vel.x *= 0.72; b.vel.z *= 0.72; if (Math.hypot(b.vel.x, b.vel.z) < 0.02) b.vel.set(0, b.vel.y, 0);
+      }
+    }
+    // His limbs hang along whatever pull he feels: gravity, less the way he is being swung.
+    if (dt) { const kick = Math.max(0, bite - (b.bite ?? 0)); b.flop.v[1] += kick * 9; b.flop.v[2] += kick * 3; b.bite = bite; }                 // a bite makes his legs jump
+    const pull = V(0, 0, 0); if (b.held) { pull.set(0, -1, 0); if (dt) pull.addScaledVector(b.was.sub(b.vel).divideScalar(dt * 9.8).clampLength(0, 1.6), 0.8); pull.applyQuaternion(b.rot.clone().invert()); }
+    [pull.x, pull.y, pull.z].forEach((v, i) => b.flop.step(i, v, dt || 1 / FPS)); b.squeeze.step(0, b.held ? 0.36 + 0.46 * bite : 0, dt || 1 / FPS);
   }
 
   root(t) { const x = Math.min(this.frames - 1, Math.round(t * FPS)) * STRIDE + POSE_SIZE + SWAY; return { x: this.data[x], z: this.data[x + 1], heading: this.data[x + 2] }; }
@@ -416,7 +437,7 @@ export class Performance {
 
   // ---- playback ----------------------------------------------------------------------
   // Puts the moment t into the live rig, blending between recorded frames.
-  show(t, pose, out = this.now ??= { root: {}, ball: { pos: V(), rot: new THREE.Quaternion() }, paws: LEG_NAMES.map(() => V()) }) {
+  show(t, pose, out = this.now ??= { root: {}, toy: { pos: V(), rot: new THREE.Quaternion(), flop: V() }, paws: LEG_NAMES.map(() => V()) }) {
     const f = clamp(t, 0, this.seconds) * FPS, i = Math.min(this.frames - 2, Math.floor(f)), u = f - i, D = this.data, a = i * STRIDE, b = a + STRIDE, mix = (k) => D[a + k] + (D[b + k] - D[a + k]) * u;
     const quat = (k, q) => { const s = D[a + k] * D[b + k] + D[a + k + 1] * D[b + k + 1] + D[a + k + 2] * D[b + k + 2] + D[a + k + 3] * D[b + k + 3] < 0 ? -1 : 1, w = (j) => D[a + k + j] * (1 - u) + D[b + k + j] * u * s; return q.set(w(0), w(1), w(2), w(3)).normalize(); };
     for (let n = 0; n < BONES.length; n++) { pose.pos[n].set(mix(n * 7), mix(n * 7 + 1), mix(n * 7 + 2)); quat(n * 7 + 3, pose.rot[n]); FUR.uSway.value[n].set(mix(POSE_SIZE + n * 3), mix(POSE_SIZE + n * 3 + 1), mix(POSE_SIZE + n * 3 + 2)); }
@@ -424,7 +445,7 @@ export class Performance {
     out.root.x = x(0); out.root.z = x(1); out.root.heading = x(2);
     RIG.uHeadRot.value.set(0, 0, 0); RIG.uWag.value.set(0, 0); RIG.uPant.value.set(x(3), x(4)); RIG.uTongue.value = x(5); RIG.uBlink.value = x(6);
     RIG.uEar.value.set(x(7), x(8)); RIG.uEarAim.value.set(x(9), x(10)); RIG.uGaze.value.set(x(11), x(12)); RIG.uBreath.value = x(13);
-    out.ball.pos.set(x(14), x(15), x(16)); quat(y + 17, out.ball.rot); out.ball.held = D[a + y + 21] > 0.5; out.speed = x(22); out.chest = x(23); out.hips = x(24);
+    out.toy.pos.set(x(14), x(15), x(16)); quat(y + 17, out.toy.rot); out.toy.held = D[a + y + 21] > 0.5; out.toy.flop.set(x(39), x(40), x(41)); out.toy.squeeze = x(42); out.speed = x(22); out.chest = x(23); out.hips = x(24);
     out.paws.forEach((w, k) => w.set(x(25 + k * 3), x(26 + k * 3), x(27 + k * 3)));
     return out;
   }

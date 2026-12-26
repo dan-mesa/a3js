@@ -1,4 +1,4 @@
-// Grass pressed down by paws, by his body and by the ball, drawn from above into a small map that the grass shader reads.
+// Grass pressed down by paws, by his body and by his toy, drawn from above into a small map that the grass shader reads.
 // It is worked out from the performance for any moment t, so the grass scrubs back and forth along with him.
 import * as THREE from 'three';
 import { U } from './shared.js';
@@ -41,7 +41,7 @@ export class Tread {
     this.a.array.set([(x - this.center[0]) * k, (z - this.center[1]) * k, rx * k, rz * k], o); this.b.array.set([px, pz, flat, h], o);
   }
   // `patches`: [x, z, half-width, half-length, turn, how flat], thinner grass a shot asks for.
-  update(t, ball, patches = []) {
+  update(t, toy, patches = []) {
     this.n = 0; for (const p of patches) this.#add(...p);
     // Grass springs partway up at once, shivers, then takes its time over the rest.
     const spring = (age) => 0.62 * Math.exp(-age / 7) + 0.38 * Math.exp(-age * 3.2) * Math.cos(age * 13);
@@ -61,7 +61,7 @@ export class Tread {
       if (v > 0.1) { const k = Math.min(1, v / 2.5) * 0.9 / v; this.#add(this.paw.pos.x + vx * 0.012, this.paw.pos.z + vz * 0.012, 0.075, 0.10, Math.atan2(vx, vz), 0.18 * Math.min(1, v), vx * k, vz * k); }
     });
     for (const p of this.perf.tail(t)) if (p.y < 0.13) { const k = 0.5 * clamp((0.13 - p.y) / 0.06, 0, 1), v = clamp(Math.hypot(p.vx, p.vz), 0.01, 9); this.#add(p.x, p.z, 0.09, 0.09, 0, k, p.vx / v * k * Math.min(1, v), p.vz / v * k * Math.min(1, v)); }
-    if (ball && ball.pos.y < 0.12) this.#add(ball.pos.x, ball.pos.z, 0.075, 0.075, 0, 0.62 * clamp((0.12 - ball.pos.y) / 0.08, 0, 1));
+    if (toy && toy.pos.y < 0.12) this.#add(toy.pos.x, toy.pos.z, 0.125, 0.125, 0, 0.74 * clamp((0.12 - toy.pos.y) / 0.08, 0, 1));
     this.a.needsUpdate = this.b.needsUpdate = true; this.geometry.instanceCount = this.n;
     const r = this.renderer; r.setRenderTarget(this.target); r.clear(); r.render(this.scene, this.cam); r.setRenderTarget(null);
     U.uTread.value = this.target.texture; U.uTreadAt.value.set(this.center[0], this.center[1], SIZE);

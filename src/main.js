@@ -111,7 +111,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { const d = k === 'ArrowLeft' ? -1 : 1; if (e.shiftKey) { setPlaying(false); seek(clock + d / 24); } else seek(clock + d); }
   else if (k === 'ArrowUp' || k === '[') jump(-1);
   else if (k === 'ArrowDown' || k === ']') jump(1);
-  else if (k >= '1' && k <= String(film.shots.length)) seek(film.shots[+k - 1].start + 0.001);
+  else if (k >= '1' && k <= '9' && +k <= film.shots.length) seek(film.shots[+k - 1].start + 0.001);
   else if (k === 'Home') seek(0);
   else if (k === 'm') mute(!sound.muted);
   else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }

@@ -40,15 +40,24 @@ onmessage = ({ data: { duration, events, track, step } }) => {
 
   // ---- him -----------------------------------------------------------------------------
   const grassy = (to, t, dur, gain) => { for (let u = 0; u < dur; u += 0.018 + rand() * 0.05) hiss(to, t + u, { a: 0.006, d: 0.03 + rand() * 0.07, f: 2200 + rand() * 4200, q: 1.1, gain: gain * (0.25 + rand() * 0.75) * sin(PI * clamp(u / dur, 0.08, 0.92)) }); };
+  const squeaker = (to, t, hold, gain) => {
+    const len = hold + 0.05, i0 = floor(t * RATE), n = floor(len * RATE); if (i0 < 0 || i0 + n >= N) return; let p = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / RATE, f = (1180 + 900 * (1 - exp(-u * 60)) + 55 * sin(TAU * 31 * u)) * (u > hold ? 1 - 0.45 * (u - hold) / 0.05 : 1); p += TAU * f / RATE;
+      const reed = sin(p) + 0.55 * sin(2 * p + 0.4) + 0.38 * sin(3 * p) + 0.16 * sin(4 * p) + 0.10 * sin(5 * p); put(to, i0 + i, (reed + NOISE[(i0 + i) & 131071] * 0.22) * gain * min(1, u / 0.006) * min(1, (len - u) / 0.05));
+    }
+    hiss(to, t + len + 0.02, { a: 0.03, d: 0.09, f: 2300, f2: 3200, q: 2.2, gain: gain * 0.9 });
+  };
   const MAKE = {
-    // Far away, a ball bouncing to a stop.
-    thud: (e) => { const to = place(-0.35, 0.5, 0.9); [0, 0.34, 0.56, 0.70].forEach((k, i) => { const g = e.gain * [1, 0.55, 0.3, 0.15][i]; tone(to, e.t + k, { f: 235, f2: 120, d: 0.075, gain: 0.36 * g }); tone(to, e.t + k, { f: 610, f2: 420, d: 0.03, gain: 0.12 * g }); hiss(to, e.t + k, { f: 900, d: 0.05, gain: 0.16 * g }); }); },
+    // His toy's squeaker: a reed that jumps up to its note, wavers while it is held, and wheezes as it fills again.
+    squeak: (e) => squeaker(his(e.t, 0.12), e.t, e.dur, 0.085 * e.gain),
+    faint: (e) => { const to = place(-0.35, 0.30, 0.9); squeaker(to, e.t, 0.13, 0.060 * e.gain); squeaker(to, e.t + 0.30, 0.08, 0.040 * e.gain); },                              // the same, far across the field
     flick: (e) => { const to = his(e.t); for (const k of [0, 0.045, 0.09, 0.15]) hiss(to, e.t + k, { d: 0.026, f: 1500, f2: 800, q: 0.7, gain: 0.26 - k }); },
     step: (e) => { const to = his(e.t); tone(to, e.t - 0.005, { f: 120, f2: 62, d: 0.06, gain: 0.24 * e.gain }); hiss(to, e.t - 0.012, { a: 0.01, d: 0.07, f: 620, q: 0.6, gain: 0.30 * e.gain }); grassy(to, e.t - 0.03, 0.12, 0.17 * e.gain); },
     rustle: (e) => grassy(his(e.t), e.t, e.dur ?? 0.6, 0.17 * e.gain),
     settle: (e) => { const to = his(e.t); tone(to, e.t, { f: 105, f2: 52, d: 0.14, gain: 0.32 * e.gain }); hiss(to, e.t, { a: 0.02, d: 0.2, f: 460, q: 0.5, gain: 0.26 * e.gain }); grassy(to, e.t - 0.08, 0.45, 0.19 * e.gain); },
-    grab: (e) => { const to = his(e.t); tone(to, e.t, { f: 340, f2: 210, d: 0.045, gain: 0.18 }); hiss(to, e.t, { f: 1300, f2: 700, d: 0.07, gain: 0.28 }); hiss(to, e.t + 0.09, { a: 0.02, d: 0.09, f: 900, gain: 0.12 }); },
-    bounce: (e) => { const to = his(e.t, 0.12); tone(to, e.t, { f: 250, f2: 125, d: 0.07, gain: 0.42 * e.gain }); hiss(to, e.t, { f: 1100, d: 0.05, gain: 0.2 * e.gain }); grassy(to, e.t, 0.14, 0.14 * e.gain); },
+    grab: (e) => { const to = his(e.t); tone(to, e.t, { f: 190, f2: 110, d: 0.045, gain: 0.12 }); hiss(to, e.t, { f: 1000, f2: 520, d: 0.09, gain: 0.28 }); hiss(to, e.t + 0.09, { a: 0.02, d: 0.09, f: 900, gain: 0.12 }); },
+    flop: (e) => { const to = his(e.t, 0.08); tone(to, e.t, { f: 130, f2: 62, d: 0.07, gain: 0.26 * e.gain }); hiss(to, e.t, { a: 0.008, d: 0.10, f: 520, q: 0.5, gain: 0.30 * e.gain }); grassy(to, e.t, 0.22, 0.16 * e.gain); },
     // In, in, in ... and one long breath out.
     sniff: (e) => { const to = his(e.t); for (let k = 0; k < e.dur - 0.08; k += 1 / 5.6) { hiss(to, e.t + k, { a: 0.03, d: 0.045, f: 1500, f2: 2700, q: 1.3, gain: 0.42 }); hiss(to, e.t + k + 0.09, { a: 0.02, d: 0.05, f: 800, f2: 500, q: 0.9, gain: 0.14 }); } hiss(to, e.t + e.dur + 0.08, { a: 0.03, d: 0.22, f: 700, f2: 420, q: 0.6, gain: 0.32 }); },
     // Breath drawn in, a small creak of a whine, breath let go.

@@ -25,7 +25,7 @@ export const U = {
   uTread: { value: null },        // grass pushed aside (rg) and flattened (b)
   uTreadAt: { value: new THREE.Vector3(0, 0, 0) }, // centre and width of that map; width 0 turns it off
   uFill: { value: new THREE.Color(0, 0, 0) }, // a soft reflector beside the lens, for shots into the sun
-  uBall: { value: new THREE.Vector4(0, -9, 0, 0.033) },
+  uToy: { value: new THREE.Vector4(0, -9, 0, 0.05) }, // his toy: where it is, and roughly how big
   uChin: { value: new THREE.Vector4(0, -9, 0, 0) }, // under his jaw, and how brightly his white chest lights it from below
 };
 

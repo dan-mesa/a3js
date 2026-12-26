@@ -8,7 +8,7 @@ import { HEAD, headToWorld } from './anatomy.js';
 import { createField, paintField, height } from './field.js';
 import { createSky } from './sky.js';
 import { Post } from './post.js';
-import { createBall } from './ball.js';
+import { createToy } from './toy.js';
 
 const TARGET_MS = 1000 / 60;
 const MAX_PIXELS = 1.7e6;
@@ -44,8 +44,8 @@ const HOME = new THREE.Vector3(0, 0.43, -0.04);
 
 // ---- the dog ----------------------------------------------------------------
 paintField(renderer);
-export const sky = createSky(renderer), field = createField(), ball = createBall();
-scene.add(sky, field, ball);
+export const sky = createSky(renderer), field = createField(), toy = createToy();
+scene.add(sky, field, toy);
 export const dog = await createDog(renderer);
 scene.add(dog);
 

@@ -35,7 +35,7 @@ float height(vec2 p){ // the same hills as height() above
   float r=length(p), a=atan(p.y,p.x);
   float roll=sin(p.x*.045+1.3)*cos(p.y*.038-.4)*1.1+sin(p.x*.021-p.y*.017)*1.3;
   return smoothstep(6.,70.,r)*roll+smoothstep(30.,130.,r)*(2.6+2.8*sin(a*2.+.7)+1.4*sin(a*3.-1.))+smoothstep(92.,210.,r)*15.; }
-uniform sampler2D uTread; uniform vec3 uTreadAt; uniform vec4 uBall;
+uniform sampler2D uTread; uniform vec3 uTreadAt; uniform vec4 uToy;
 vec3 trodden(vec2 p){ // which way the grass is pushed, and how flat
   if(uTreadAt.z<=0.) return vec3(0.,0.,1.-mix(.5,1.,smoothstep(.2,1.05,length(besideDog(p)/vec2(.8,1.15)))));
   vec2 u=(p-uTreadAt.xy)/uTreadAt.z+.5; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) return vec3(0.);
@@ -119,7 +119,7 @@ void main(){
   float occ=mix(.16,1.,smoothstep(0.,.85,t)); occ=mix(occ,1.,smoothstep(12.,40.,R)*.6);
   float sh=distance(xz,uDog.xy)<5.?sunThin(p,34.,.0012):1., ds=dogShade(xz);
   float back=sat(dot(-V,uSunDir));
-  if(R<16.){ vec3 b=p-uBall.xyz; ds*=1.-.6*smoothstep(.075,.02,length(b))*step(uBall.y,.2); }
+  if(R<16.){ vec3 b=p-uToy.xyz; ds*=1.-.6*smoothstep(.11,.03,length(b))*step(uToy.y,.2); }
   vec3 c=g*(uSunCol*sat(dot(N,uSunDir)*.75+.25)*occ*sh + ambient(N)*occ*ds);
   c+=g*vec3(1.25,1.3,.35)*uSunCol*pow(back,2.5)*.75*occ*sh*t;        // light through the blades
   vec3 H=normalize(V+uSunDir); c+=uSunCol*pow(sat(dot(N,H)),26.)*.045*occ*sh*t;

@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
-and a 45-second film he stars in. Press **Play the film** under him.
+and a 47-second film he stars in. Press **Play the film** under him.
 
 ```bash
 npm install
@@ -42,18 +42,18 @@ To match a reference photo, `&head=yaw,pitch,roll` poses his head and `&sun=azim
 
 ```js
 const a = new Actor({ x: 0, z: 0, heading: 0, posture: 'sleep' });
-a.flick('L').wait(1); a.stretch(); a.lookAt(ball); a.trotTo([a.standFor(ball, 0)], { endHeading: 0 });
-a.sniff(); a.pickUp(ball); a.sit(); a.wag(1);
-const performance = a.record(a.t, { ball });   // performance.show(seconds, pose)
+a.flick('L').wait(1); a.stretch(); a.lookAt(toy); a.trotTo([a.standFor(toy, 0)], { endHeading: 0 });
+a.sniff(); a.pickUp(); a.squeak(); a.sit(); a.wag(1);
+const performance = a.record(a.t, { toy });   // performance.show(seconds, pose)
 ```
 
 ## The film
 
 - `src/film.js` is the whole film: `perform()` is what he does, `cut()` is the list of shots (start, camera, focus, fill light).
   Shots start at named moments of the performance, so changing his timing moves the cuts with it.
-- `field.pick()` in `createFilm` removes the flowers that would grow through him or blur across the lens. If you move `BED`, `BALL` or `HOME`, check it.
+- `field.pick()` in `createFilm` removes the flowers that would grow through him or blur across the lens. If you move `BED`, `TOY` or `HOME`, check it.
 - A shot's camera is given `now.head` (where his head is) and `now.calm` (the same, averaged over a moment); follow `calm` when he moves fast.
-- `src/tread.js` presses the grass down under him, `src/ball.js` is the ball, and
+- `src/tread.js` presses the grass down under him, `src/toy.js` is Bramble, his plush squeaky ram, and
   `src/sound.js` with `src/synth.js` makes the soundtrack from the performance. There are no audio files.
 - Keys: space plays or pauses, left/right move a second (with shift, one frame at 24 fps), up/down or `1`-`9` change shot, `m` mutes, `f` is full screen, escape goes back.
 - `?film` opens the film; `?film&t=12` holds on that moment.
