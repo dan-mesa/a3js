@@ -1,8 +1,9 @@
-// Worker: writes the film's sound sample by sample from noise and sine waves. See sound.js for what goes in.
+// Worker: writes sound sample by sample from noise and sine waves. See sound.js for what goes in.
+// With `takes` it leaves out everything continuous (wind, birds, breathing) and writes only the events: the game's short takes (meadow.js).
 const RATE = 44100, { min, max, sin, cos, tan, PI, exp, abs, hypot, floor, sqrt } = Math, TAU = PI * 2;
 const clamp = (x, a, b) => min(b, max(a, x));
 
-onmessage = ({ data: { duration, events, track, step } }) => {
+onmessage = ({ data: { duration, events, track, step, takes = false } }) => {
   const N = Math.ceil(duration * RATE), dry = [new Float32Array(N), new Float32Array(N)], echo = [new Float32Array(N), new Float32Array(N)];
   let seed = 11; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const NOISE = new Float32Array(1 << 17); for (let i = 0; i < NOISE.length; i++) NOISE[i] = rand() * 2 - 1;
@@ -28,7 +29,7 @@ onmessage = ({ data: { duration, events, track, step } }) => {
     for (let i = 0; i < N; i++) { if (!(i & 255)) { steer(i / RATE, out); dv = (out[0] - v) / 256; g = tan(PI * out[1] / RATE); } v += dv; const x = NOISE[(r + i + (i >> 17) * 7919) & 131071], h = (x - lo - (k + g) * bp) / (1 + g * (g + k)), b = bp + g * h; bp = b + g * h; const l = lo + g * b; lo = l + g * b; const s = b * k * v; dry[0][i] += s * to[0]; dry[1][i] += s * to[1]; } };
 
   // ---- the field ----------------------------------------------------------------
-  for (const [pan, f, gain] of [[-0.8, 320, 0.085], [0.8, 390, 0.085], [0.1, 2600, 0.013]]) bed(place(pan, 1, 0), 0.45, (t, o) => { const k = max(0.12, 0.55 + 0.3 * sin(t * 0.42 + pan * 3) + 0.2 * sin(t * 1.13 + f)); o[0] = gain * k; o[1] = f * (0.8 + 0.4 * k); });
+  if (!takes) for (const [pan, f, gain] of [[-0.8, 320, 0.085], [0.8, 390, 0.085], [0.1, 2600, 0.013]]) bed(place(pan, 1, 0), 0.45, (t, o) => { const k = max(0.12, 0.55 + 0.3 * sin(t * 0.42 + pan * 3) + 0.2 * sin(t * 1.13 + f)); o[0] = gain * k; o[1] = f * (0.8 + 0.4 * k); });
   // Birds: a few voices, each with its own phrase, spaced out and far off.
   const birds = [
     { pan: -0.75, gain: 0.026, every: [3.2, 6], sing: (to, t) => { const n = 3 + floor(rand() * 3), f = 3300 + rand() * 500; for (let i = 0; i < n; i++) tone(to, t + i * 0.17, { f: f * (i % 2 ? 1.14 : 1), f2: f * (i % 2 ? 1.02 : 1.2), a: 0.02, d: 0.085 }); } },             // a tit's two notes
@@ -36,7 +37,7 @@ onmessage = ({ data: { duration, events, track, step } }) => {
     { pan: 0.25, gain: 0.026, every: [7, 12], sing: (to, t) => { for (let i = 0; i < 3; i++) { const f = 1650 + rand() * 500; tone(to, t + i * 0.42, { f, f2: f * (1 + (rand() - 0.35) * 0.4), a: 0.05, d: 0.26, soft: 0.12 }); } } },   // a blackbird, slow and round
     { pan: -0.35, gain: 0.022, every: [15, 22], sing: (to, t) => { for (const [k, d] of [[0, 0.18], [0.24, 0.34], [0.72, 0.16], [0.95, 0.16]]) tone(to, t + k, { f: 505, f2: 465, a: 0.05, d: d * 1.1 }); } },                               // a wood pigeon
   ];
-  birds.forEach((b, i) => { const to = place(b.pan, b.gain, b.gain * 1.8); for (let t = 0.4 + i * 1.1 + rand(); t < duration - 2; t += b.every[0] + rand() * (b.every[1] - b.every[0])) b.sing(to, t); });
+  if (!takes) birds.forEach((b, i) => { const to = place(b.pan, b.gain, b.gain * 1.8); for (let t = 0.4 + i * 1.1 + rand(); t < duration - 2; t += b.every[0] + rand() * (b.every[1] - b.every[0])) b.sing(to, t); });
 
   // ---- him -----------------------------------------------------------------------------
   const grassy = (to, t, dur, gain) => { for (let u = 0; u < dur; u += 0.018 + rand() * 0.05) hiss(to, t + u, { a: 0.006, d: 0.03 + rand() * 0.07, f: 2200 + rand() * 4200, q: 1.1, gain: gain * (0.25 + rand() * 0.75) * sin(PI * clamp(u / dur, 0.08, 0.92)) }); };
@@ -64,7 +65,23 @@ onmessage = ({ data: { duration, events, track, step } }) => {
     yawn: (e) => { const to = his(e.t, 0.08), d = e.dur, t = e.t + d * 0.42; hiss(to, e.t, { a: d * 0.5, d: d * 0.25, f: 700, f2: 1500, q: 0.9, gain: 0.16 }); hiss(to, e.t + d * 0.72, { a: 0.08, d: 0.5, f: 1100, f2: 380, q: 0.7, gain: 0.3 });
       const i0 = floor(t * RATE), n = floor(0.68 * RATE); let p = 0; for (let i = 0; i < n; i++) { const u = i / RATE, f = u < 0.28 ? 610 * (1080 / 610) ** (u / 0.28) : 1080 * (520 / 1080) ** ((u - 0.28) / 0.4); p += TAU * (f + 14 * sin(TAU * 17 * u)) / RATE; put(to, i0 + i, (sin(p) + 0.45 * sin(2 * p) + 0.18 * sin(3 * p)) * 0.045 * min(1, u / 0.15) * min(1, (0.68 - u) / 0.25)); } },
   };
+  // For the game only.
+  const breathe = (to, t, len, f, q, gain) => { const i0 = floor(t * RATE), n = floor(len * RATE), g = tan(PI * f / RATE), k = 1 / q, r = floor(rand() * 1e5); let lo = 0, bp = 0;
+    for (let i = 0; i < n; i++) { const x = NOISE[(r + i) & 131071], h = (x - lo - (k + g) * bp) / (1 + g * (g + k)), b = bp + g * h; bp = b + g * h; const l = lo + g * b; lo = l + g * b; put(to, i0 + i, b * k * gain * sin(PI * i / n) ** 2.2); } };
+  Object.assign(MAKE, {
+    // A running foot: quicker and rougher than a step, with more grass thrown about, and little of the thud: four of these come every third of a second.
+    pound: (e) => { const to = his(e.t); tone(to, e.t - 0.004, { f: 128, f2: 66, d: 0.045, gain: 0.17 * e.gain }); hiss(to, e.t - 0.008, { a: 0.007, d: 0.06, f: 640, f2: 460, q: 0.6, gain: 0.30 * e.gain }); grassy(to, e.t - 0.01, 0.11, 0.18 * e.gain); },
+    // Tall stems dragged along his sides and let go.
+    brush: (e) => { const to = his(e.t); hiss(to, e.t, { a: 0.05, d: 0.13, f: 1700, f2: 3400, q: 0.5, gain: 0.16 * e.gain }); grassy(to, e.t, 0.30, 0.26 * e.gain); },
+    leap: (e) => { const to = his(e.t); hiss(to, e.t, { a: 0.03, d: 0.10, f: 480, f2: 760, q: 0.6, gain: 0.30 * e.gain }); grassy(to, e.t, 0.22, 0.22 * e.gain); },
+    land: (e) => { const to = his(e.t); for (const [at, g] of [[0, 1], [0.055 + rand() * 0.02, 0.7]]) { tone(to, e.t + at, { f: 108, f2: 46, d: 0.12, gain: 0.36 * g * e.gain }); hiss(to, e.t + at, { a: 0.006, d: 0.13, f: 480, q: 0.5, gain: 0.34 * g * e.gain }); } grassy(to, e.t, 0.34, 0.22 * e.gain); },
+    // One pant out, and one in: the same breath as the film's, cut into halves.
+    out: (e) => breathe([1, 1, 0, 0], e.t, 0.161, 1200 * (0.93 + rand() * 0.14), 0.8, 0.085 * e.gain),
+    in: (e) => breathe([1, 1, 0, 0], e.t, 0.161, 1900 * (0.93 + rand() * 0.14), 0.8, 0.047 * e.gain),
+    bird: (e) => birds[e.kind].sing([1, 1, 0, 0], e.t),
+  });
   for (const e of events) MAKE[e.type]?.(e);
+  if (takes) return postMessage({ dry, echo }, [...dry, ...echo].map((x) => x.buffer));
   const near = (t) => clamp(at(t, 0), 0, 1.2), mid = place(0, 1, 0);
   // Slow breathing: a hush in, a longer sigh out. Panting: quick and light. Tail: swishing through the grass.
   bed(mid, 0.8, (t, o) => { const v = at(t, 3), still = clamp(1 - at(t, 5) * 2, 0, 1) * (1 - at(t, 4)); o[0] = clamp(v * v * 0.055, 0, 0.075) * near(t) ** 2 * still * (v < 0 ? 1 : 0.55); o[1] = v < 0 ? 470 : 900; });

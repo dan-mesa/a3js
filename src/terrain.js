@@ -1,0 +1,74 @@
+// The lie of the endless land: its height, where it is lush or dry, where flowers and trees grow. Everything is a function of
+// place, so nothing is stored and the same spot always looks the same. The hills are sums of waves whose lengths never line up,
+// worked out alike here (for his paws) and in the shaders (for the ground and grass).
+import * as THREE from 'three';
+
+const TAU = Math.PI * 2, rad = Math.PI / 180;
+export const HUE_TILE = 200;   // metres the ground's colour map covers before it repeats
+// The GPU only has 32-bit numbers, too coarse for his coat once he is a kilometre out. So the scene is drawn around an origin that
+// jumps after him in steps of SHIFT, and everything that repeats (colours, gusts, matted stems) repeats a whole number of times in it.
+export const SHIFT = 200;
+export const origin = { x: 0, z: 0 };
+
+// Length and compass direction (degrees) of each wave, how high it is, and where it starts. The first two bend the others.
+const WAVES = [[337, 24, 4.4, 0.6], [211, 108, 2.9, 2.1], [127, 161, 1.25, 4.0], [83, 63, 0.72, 1.2], [47, 131, 0.27, 5.1], [23.3, 17, 0.085, 0.4], [14.1, 82, 0.036, 2.7],
+  [283, 71, 0, 1.9], [167, 146, 0, 3.3], [127, 71, 0, 3.6], [83, 15, 0, 1.3], [53, 128, 0, 0.7], [31, 49, 0, 5.2], [17.3, 99, 0, 1.8]].map(([length, turn, high, start]) => ({ kx: Math.sin(turn * rad) * TAU / length, kz: Math.cos(turn * rad) * TAU / length, start, high }));
+const HILLS = 7, sine = (w, x, z, bend = 0) => Math.sin(w.kx * x + w.kz * z + w.start + bend);
+
+export function height(x, z) {
+  const a = sine(WAVES[0], x, z), b = sine(WAVES[1], x, z), bend = a * 1.3 - b * 0.9;
+  let h = a * WAVES[0].high + b * WAVES[1].high;
+  for (let i = 2; i < HILLS; i++) h += sine(WAVES[i], x, z, bend) * WAVES[i].high;
+  return h;
+}
+export const slope = (x, z, e = 0.2) => ({ x: (height(x + e, z) - height(x - e, z)) / (2 * e), z: (height(x, z + e) - height(x, z - e)) / (2 * e) });
+
+// How high the leafy tops of the deepest grass stand, in metres: over his head, and just under his eyes at the top of a jump
+// (1.10 m from a standstill, 1.28 m at a run). A few seed heads stand taller.
+export const TALL = 1.05;
+// How deep the grass is, 0 (cropped meadow) to 1 (TALL). Stands a few dozen metres across, with ragged edges.
+export function deep(x, z) {
+  const w = (i, bend = 0) => sine(WAVES[i], x, z, bend), b = w(10);
+  return THREE.MathUtils.smoothstep(0.60 * w(9, 1.5 * b) + 0.36 * w(11, 1.2 * b) + 0.13 * w(12) + 0.10 * w(13), 0.10, 0.88);
+}
+
+const uWave = { value: WAVES.map(() => new THREE.Vector4()) }, uGustPhase = { value: new THREE.Vector2() };
+export const TERRAIN = { uWave, uGustPhase };
+const turnsOf = (x) => x - TAU * Math.floor(x / TAU);
+// Keeps the origin within reach of him. Returns true when it has moved.
+export function centreOn(x, z, reach = 300, force = false) {
+  if (!force && Math.abs(x - origin.x) < reach && Math.abs(z - origin.z) < reach) return false;
+  origin.x = Math.round(x / SHIFT) * SHIFT; origin.z = Math.round(z / SHIFT) * SHIFT;
+  WAVES.forEach((w, i) => uWave.value[i].set(w.kx, w.kz, turnsOf(w.start + w.kx * origin.x + w.kz * origin.z), w.high));
+  uGustPhase.value.set(turnsOf(origin.x * 1.7 + origin.z * 1.1), turnsOf(origin.x * 3.1 - origin.z * 2.3));
+  return true;
+}
+centreOn(0, 0, 0, true);
+
+export const TERRAIN_GLSL = /* glsl */ `
+#ifndef HILLS
+#define HILLS
+uniform vec4 uWave[${WAVES.length}];
+float wave(int i, vec2 p, float bend){ return sin(dot(uWave[i].xy,p)+uWave[i].z+bend); }
+float height(vec2 p){ // the same hills as height() in terrain.js
+  float a=wave(0,p,0.), b=wave(1,p,0.), bend=a*1.3-b*.9, h=a*uWave[0].w+b*uWave[1].w;
+  for(int i=2;i<${HILLS};i++) h+=wave(i,p,bend)*uWave[i].w;
+  return h; }
+float wild(vec2 p){ return smoothstep(-.9,1.1,wave(7,p,1.7*wave(8,p,0.))); }      // 0 lush, 1 dry and golden
+float bloom(vec2 p){ float a=wave(8,p,2.1*wave(3,p,0.)); return .07+.93*smoothstep(-.35,.85,a); } // share of the daisies that grow here
+float deep(vec2 p){ float b=wave(10,p,0.); return smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)); } // the same as deep() in terrain.js
+#endif
+`;
+
+// ---- where things grow ---------------------------------------------------
+export const hash = (i, j, k = 0) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(k | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); h = Math.imul(h ^ (h >>> 16), 2246822519); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+const smooth = (t) => t * t * (3 - 2 * t);
+function noise(x, z, k) {
+  const i = Math.floor(x), j = Math.floor(z), u = smooth(x - i), v = smooth(z - j);
+  return (hash(i, j, k) * (1 - u) + hash(i + 1, j, k) * u) * (1 - v) + (hash(i, j + 1, k) * (1 - u) + hash(i + 1, j + 1, k) * u) * v;
+}
+// How wooded a place is, 0 to 1. Mostly open meadow, with copses, and the odd larger wood.
+export function woods(x, z) {
+  const n = noise(x / 74, z / 74, 1) * 0.62 + noise(x / 31 + 9.3, z / 31, 2) * 0.38, big = noise(x / 390, z / 390, 3);
+  return THREE.MathUtils.smoothstep(n + (big - 0.5) * 0.28, 0.60, 0.74);
+}

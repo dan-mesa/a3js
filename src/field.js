@@ -1,7 +1,10 @@
 // The field: rolling ground, layered grass, clover and daisies, and the tree line.
+// Its shaders also draw the endless meadow (world.js), which switches on their ENDLESS parts.
 import * as THREE from 'three';
 import { U, COMMON, material } from './shared.js';
 import { ribbonBatch, dataTexture, BATCH_GLSL } from './batch.js';
+import { TERRAIN_GLSL, HUE_TILE, TALL } from './terrain.js';
+import { PARTING_GLSL } from './parting.js';
 
 let seed = 7;
 const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -29,29 +32,78 @@ export function paintField(renderer) {
   renderer.setRenderTarget(rt); renderer.render(q, new THREE.Camera()); renderer.setRenderTarget(null);
   FIELD.uHue.value = rt.texture;
 }
-const fieldMaterial = (o) => material({ ...o, uniforms: { ...FIELD, ...(o.uniforms ?? {}) } });
+export const fieldMaterial = (o) => material({ ...o, uniforms: { ...FIELD, ...(o.uniforms ?? {}) } });
 const HEIGHT_GLSL = /* glsl */ `
+#ifndef ENDLESS
 float height(vec2 p){ // the same hills as height() above
   float r=length(p), a=atan(p.y,p.x);
   float roll=sin(p.x*.045+1.3)*cos(p.y*.038-.4)*1.1+sin(p.x*.021-p.y*.017)*1.3;
   return smoothstep(6.,70.,r)*roll+smoothstep(30.,130.,r)*(2.6+2.8*sin(a*2.+.7)+1.4*sin(a*3.-1.))+smoothstep(92.,210.,r)*15.; }
+#endif
 uniform sampler2D uTread; uniform vec3 uTreadAt; uniform vec4 uToy;
 vec3 trodden(vec2 p){ // which way the grass is pushed, and how flat
   if(uTreadAt.z<=0.) return vec3(0.,0.,1.-mix(.5,1.,smoothstep(.2,1.05,length(besideDog(p)/vec2(.8,1.15)))));
   vec2 u=(p-uTreadAt.xy)/uTreadAt.z+.5; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) return vec3(0.);
   vec3 t=textureLod(uTread,u,0.).rgb; return vec3(t.xy/max(1.,length(t.xy)),min(t.z,.92)); }
 `;
-const FIELD_GLSL = /* glsl */ `
+export const FIELD_GLSL = /* glsl */ `
 uniform sampler2D uHue;
+#ifdef ENDLESS
+${TERRAIN_GLSL}
+uniform sampler2D uShade; uniform vec3 uShadeAt;
+// The colour map tiles, so a slow drift between lush and sun-dried hides the repeat.
+vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${HUE_TILE}.); return vec4(c.rgb*c.rgb*mix(vec3(.80,.98,.92), vec3(1.42,1.13,.85), wild(p)), c.a); }
+float treeShade(vec2 p){ vec2 u=(p-uShadeAt.xy)*uShadeAt.z+.5, e=abs(u-.5); return 1.-texture2D(uShade,u).r*smoothstep(.5,.45,max(e.x,e.y)); } // sun left after the trees
+#else
 vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${MAP_SIZE}.+.5); return vec4(c.rgb*c.rgb, c.a); }
+#endif
 float dogShade(vec2 p){ // sky blocked by the dog standing overhead
   float r=length((besideDog(p)-vec2(0.,-.08))/vec2(.34,.62)); return mix(1.-.58*uDogShade,1.,smoothstep(.25,1.35,r)); }
 vec3 haze(vec3 c, vec3 wp){
   vec3 d=wp-cameraPosition; float l=length(d); float s=pow(max(dot(d/l,uSunDir),0.),4.);
-  c=mix(c, mix(mix(vec3(.46,.62,.80),vec3(.60,.58,.60),uWarm), mix(vec3(1.0,.84,.58),vec3(1.25,.78,.42),uWarm), s*.8), 1.-exp(-l*mix(.0013,.0036,s)));
+  c=mix(c, mix(mix(vec3(.46,.62,.80),vec3(.60,.58,.60),uWarm), mix(vec3(1.0,.84,.58),vec3(1.25,.78,.42),uWarm), s*.8),
+#ifdef ENDLESS
+    1.-exp(-l*mix(.0024,.0044,s)));   // thicker, to hide where the ground stops
+#else
+    1.-exp(-l*mix(.0013,.0036,s)));
+#endif
   return mist(c,d/l,l); }
 `;
 
+export const GROUND_VERT = /* glsl */ `varying vec3 vP, vN;
+#ifdef ENDLESS
+uniform vec2 uCentre;
+${TERRAIN_GLSL}
+void main(){ vec2 p=position.xz+uCentre; float e=.4, h=height(p); vP=vec3(p.x,h-.004+deep(p)*${(TALL * 0.7).toFixed(2)}*smoothstep(60.,100.,length(position.xz)),p.y);  // past the last blades, the ground itself stands in for tall grass
+ 
+  vN=normalize(vec3(h-height(p+vec2(e,0.)), e, h-height(p+vec2(0.,e)))); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }
+#else
+void main(){ vP=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }
+#endif`;
+export const GROUND_FRAG = /* glsl */ `varying vec3 vP, vN; ${COMMON}${FIELD_GLSL}
+      void main(){
+        vec3 N=normalize(vN); float d=length(vP-cameraPosition), far=smoothstep(8.,45.,d);
+        vec4 m=fieldMap(vP.xz); vec3 g=m.rgb;
+#ifdef ENDLESS
+        vec2 q=mod(vP.xz,8.);
+        float tuft=d<30.?lattice(q*9.,vec2(72.))*.4+m.a*.6:m.a;
+        float fine=d<9.?lattice(q*vec2(150.,95.),vec2(1200.,760.))*lattice(q.yx*vec2(130.,170.),vec2(1040.,1360.)):.25;
+#else
+        float tuft=d<30.?vnoise(vP.xz*9.)*.4+m.a*.6:m.a;
+        float fine=d<9.?vnoise(vP.xz*vec2(150.,95.))*vnoise(vP.zx*vec2(130.,170.)+7.):.25; // matted stems and soil
+#endif
+        vec3 near=mix(vec3(.022,.026,.009), g*.55, smoothstep(.05,.6,fine+tuft*.18));
+        vec3 c=mix(near, g*vec3(.95,1.1,.7)*(.78+.5*tuft), far);
+        float sh=sunThrough(vP,40.,.0,.004), ds=dogShade(vP.xz);
+#ifdef ENDLESS
+        sh*=treeShade(vP.xz);
+#endif
+#ifdef ENDLESS
+        float T=deep(vP.xz); c*=mix(1.,.42,T*(1.-far)); c=mix(c,c*vec3(1.12,1.02,1.05)+vec3(.030,.026,.010),T*far);   // dark between tall stems; from afar, their pale tops
+#endif
+        float back=pow(sat(dot(normalize(vP-cameraPosition),uSunDir)),3.);
+        c=c*(uSunCol*mix(sat(N.y*.55), .62+.5*back, far)*sh + ambient(N)*mix(.5,.9,far)*ds);
+        gl_FragColor=vec4(haze(c,vP),1.); }`;
 function ground() {
   const pos = [], idx = [], A = 128;
   const radii = [0]; for (let r = 0.6; r < 420; r *= 1.11) radii.push(r);
@@ -59,21 +111,7 @@ function ground() {
   for (let k = 0; k < radii.length - 1; k++) for (let i = 0; i < A; i++) { const a = k * (A + 1) + i, b = a + A + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, fieldMaterial({
-    vertexShader: 'varying vec3 vP, vN; void main(){ vP=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 vP, vN; ${COMMON}${FIELD_GLSL}
-      void main(){
-        vec3 N=normalize(vN); float d=length(vP-cameraPosition), far=smoothstep(8.,45.,d);
-        vec4 m=fieldMap(vP.xz); vec3 g=m.rgb;
-        float tuft=d<30.?vnoise(vP.xz*9.)*.4+m.a*.6:m.a;
-        float fine=d<9.?vnoise(vP.xz*vec2(150.,95.))*vnoise(vP.zx*vec2(130.,170.)+7.):.25; // matted stems and soil
-        vec3 near=mix(vec3(.022,.026,.009), g*.55, smoothstep(.05,.6,fine+tuft*.18));
-        vec3 c=mix(near, g*vec3(.95,1.1,.7)*(.78+.5*tuft), far);
-        float sh=sunThrough(vP,40.,.0,.004), ds=dogShade(vP.xz);
-        float back=pow(sat(dot(normalize(vP-cameraPosition),uSunDir)),3.);
-        c=c*(uSunCol*mix(sat(N.y*.55), .62+.5*back, far)*sh + ambient(N)*mix(.5,.9,far)*ds);
-        gl_FragColor=vec4(haze(c,vP),1.); }`,
-    side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, fieldMaterial({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, side: THREE.DoubleSide }));
   m.renderOrder = 6;
   return m;
 }
@@ -86,38 +124,120 @@ const RINGS = [
   { r0: 15, r1: 34, n: 110000, seg: 1, w: 0.041, h: 0.22, sectors: 14 },
   { r0: 34, r1: 80, n: 80000, seg: 1, w: 0.12, h: 0.32, sectors: 14 },
 ];
-const GRASS_VERT = /* glsl */ `
+export const GRASS_VERT = /* glsl */ `
 uniform sampler2D uB, uR; varying vec3 vC;
+#ifdef SEEDS
+varying vec4 vS; // across, along the head in spikelets, whether it is head or stalk, how much detail can be seen
+#define L_EAR 9.
+#endif
 uniform float uW, uH; uniform vec2 uGrassAt;
+#ifdef ENDLESS
+uniform vec2 uCentre, uBand, uSee; uniform float uShare, uStout;
+${PARTING_GLSL}
+#define LONG ${(TALL * 1.09).toFixed(3)}
+#define BELOW 3.2
+#else
+#define BELOW .75
+#define W uW
+#define rise h
+#endif
 ${COMMON}${FIELD_GLSL}${HEIGHT_GLSL}${BATCH_GLSL}
 void main(){
   int id=ribbonId(); vec4 aB=texelFetch(uB,cell(id),0), aR=texelFetch(uR,cell(id),0);
+#ifdef ENDLESS
+  // Each patch of blades is planted at its own spot in the world. One layer hands over to the next, blade by blade, as he comes closer.
+  vec2 xz=aB.xy+modelMatrix[3].xz; float R=distance(xz,uCentre), late=mix(.78,.95,fract(aR.y*7.3+aR.z*13.7));
+  float grow=smoothstep(uBand.y*(late+.05),uBand.y*late,R)*(uBand.x>0.?smoothstep(uBand.x*late,uBand.x*(late+.05),R):1.);
+  if(grow<=0.) { gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
+  aB.z=height(xz);
+#else
   vec2 xz=aB.xy+uGrassAt; float R=length(aB.xy);
   if(uGrassAt!=vec2(0.)) aB.z=height(xz);
+#endif
   vec4 q=projectionMatrix*viewMatrix*vec4(xz.x,aB.z,xz.y,1.);     // skip blades that are out of frame
-  if (q.w < -.3 || abs(q.x) > q.w+.45 || q.y > q.w+.3 || q.y < -q.w-.75) { gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
+  if (q.w < -.3 || abs(q.x) > q.w+.45 || q.y > q.w+.3 || q.y < -q.w-BELOW) { gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
   float t=position.y;
   vec4 map=fieldMap(xz); float tuft=map.a;
   float h=uH*(.5+.75*aR.x)*(.6+.8*tuft);
-  vec3 tr=R<16.?trodden(xz):vec3(0.); float tall=h; h*=1.-tr.z;              // trodden down where he is, and where he has been
+#ifdef ENDLESS
+  h*=grow;
+  // Where the grass is deep, first a few blades grow long, then most; the rest fill in underneath.
+  float K=deep(xz), up=0., W=uW; vec2 give=vec2(0.);
+  if(K>0.){ float luck=fract(aR.x*5.3+aR.w*9.1), most=step(fract(aR.z*7.7+aR.y*3.9),uShare); up=smoothstep(luck*.62,luck*.62+.38,K*(.42+1.16*tuft));
+#ifdef SEEDS
+    h=LONG*(1.04+.26*aR.x)*mix(.40,1.,K)*up*grow; if(up<.02){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
+#else
+    // Undergrowth stays low, and thins out where the stems above would hide it.
+    float under=.24*step(.62*smoothstep(.55,1.,up),fract(aR.y*11.3+aR.x*3.1));
+    h=mix(h,LONG*(.62+.5*aR.x)*(.78+.4*tuft)*mix(.34,1.,K)*mix(under,1.,most)*grow,up); W*=1.+uStout*up*most; if(h<.004){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
+#endif
+    if(R<18.) give=parted(xz)*up;
+    // Between the lens and him, stems lean aside just far enough to leave his back in view.
+    vec2 to=cameraPosition.xz-uDog.xy, d=xz-uDog.xy; float len=length(to); to/=max(len,.001); float along=dot(d,to), off=d.x*to.y-d.y*to.x;
+    float open=smoothstep(-.45,-.05,along)*step(along,len)*smoothstep(.85,.35,abs(off))*up, room=max(.12, mix(uSee.x-.04,cameraPosition.y,sat(along/len))-aB.z);
+    if(open>0.&&h>room){ float need=sqrt(h*h/(room*room)-1.); need=min(.955,1.02*need/(1.+need))*open; vec2 aside=vec2(to.y,-to.x)*off/.22+to; aside/=length(aside);
+      give+=aside*max(0.,need-dot(give,aside)); } }
+#ifdef SEEDS
+  else { gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
+#endif
+#endif
+  vec3 tr=R<16.?trodden(xz):vec3(0.);
+#ifdef ENDLESS
+  tr*=1.-.8*up;
+#endif
+  float tall=h; h*=1.-tr.z;              // trodden down where he is, and where he has been
   float a=aR.y*6.2832; vec2 face=vec2(cos(a),sin(a)), lean=vec2(-face.y,face.x);
   vec3 wind=windAt(xz);
   vec2 bend=lean*(.25+.75*aR.z)*h*.7 + wind.xz*h*.75 + tr.xy*tall*.9;
   vec3 root=vec3(xz.x, aB.z-.005, xz.y);
+#ifdef ENDLESS
+  // A long blade keeps its length: the further it leans, the lower it lies.
+#ifdef SEEDS
+  t=t<.43?t/.43*.76:.76+(t-.43)/.57*.24; float ear=sat((t-.76)/.24);
+#endif
+  float gave=min(length(give),.955); vec2 lay=bend/(h+1e-5)*mix(1.,.8,up)*(1.-.6*gave)+give/max(length(give),1e-4)*gave/(1.02-gave);
+  if(gave>.05){ vec2 w=vec2(-give.y,give.x)/length(give); face=normalize(mix(face, dot(w,face)<0.?-w:w, smoothstep(.05,.5,gave))); }   // pushed over, it turns its flat side to the push
+  float slack=inversesqrt(1.+dot(lay,lay)), rise=h*mix(1.,slack,up); vec2 b0=bend; bend=mix(bend,lay*h*slack,up);
+  vec3 p=root+vec3(bend.x*t*t, mix(h*t*(1.-.28*t*dot(b0,b0)/(h*h+1e-5)*.5), h*t*mix(1.,slack,mix(t,1.,gave)), up), bend.y*t*t);
+#else
   vec3 p=root+vec3(bend.x*t*t, h*t*(1.-.28*t*dot(bend,bend)/(h*h+1e-5)*.5), bend.y*t*t);
+#endif
   vec3 toCam=cameraPosition-p; float dist=length(toCam); vec3 V=toCam/dist;
-  float wd=max(uW*(.6+.8*aR.w), uPixel*dist*.9)*(1.-t*t*.9);
+  float wd=max(W*(.6+.8*aR.w), uPixel*dist*.9)*(1.-t*t*.9);
+#ifdef SEEDS
+  vec3 wide=normalize(cross(vec3(bend.x*2.*t,rise,bend.y*2.*t),V)+vec3(1e-5)); face=normalize(vec2(-V.z,V.x)); wd=max(W*(.16+step(.001,ear)*(.75+.5*aR.w)*pow(sin(3.14159*mix(.12,1.,pow(ear,.75))),.6)), uPixel*dist*mix(.45,.9,step(.001,ear))*step(t,.999));
+  vS=vec4(position.x*2.,ear*L_EAR,step(.001,ear),smoothstep(.0035,.0012,uPixel*dist));
+#endif
+#ifdef SEEDS
+  p+=wide*position.x*wd;
+#else
   p.xz+=face*position.x*wd;
+#endif
   // Keep the lens clear when the camera brushes the grass tops.
   p.y=mix(root.y-.02,p.y,smoothstep(.28,.6,length(cameraPosition.xz-xz)));
-  vec3 T=normalize(vec3(bend.x*2.*t,h,bend.y*2.*t)), S=vec3(face.x,0.,face.y);
+  vec3 T=normalize(vec3(bend.x*2.*t,rise,bend.y*2.*t)), S=vec3(face.x,0.,face.y);
   vec3 N=normalize(cross(S,T)); if(dot(N,V)<0.) N=-N;
   N=normalize(mix(N+S*position.x*.9, vec3(0,1,0), .5));
   vec3 g=map.rgb*mix(.72,1.35,aR.x);
   g=mix(g, vec3(.42,.37,.15), step(.955,aR.w)*.75);                  // a few dry blades
   g=mix(g*.55, g*1.25, t);
-  float occ=mix(.16,1.,smoothstep(0.,.85,t)); occ=mix(occ,1.,smoothstep(12.,40.,R)*.6);
+#ifdef ENDLESS
+  if(up>0.){ float far=smoothstep(10.,45.,R); g*=mix(vec3(1.), mix(vec3(.60,.80,.95),vec3(1.12,.98,.95),fract(aR.y*5.1+aR.x*2.3)), up*.9);   // no two alike: blue-green to straw
+    g=mix(g, vec3(.36,.31,.15), K*up*smoothstep(.45,1.,t)*(.10+.5*step(.80,aR.w)+.18*far));
+    g=mix(g, map.rgb*vec3(1.18,1.08,1.05)+vec3(.032,.029,.010), up*far*.8); }                            // far off, the colour the ground takes on there
+#ifdef SEEDS
+  g=mix(map.rgb*vec3(1.2,1.,.9)*mix(.6,1.15,t), mix(vec3(.47,.38,.21),vec3(.34,.25,.19),aR.y), max(ear>0.?1.:0.,.35*t));
+#endif
+#endif
+  float occ=mix(.16,1.,smoothstep(0.,.85,t));
+#ifdef ENDLESS
+  occ=mix(occ, mix(mix(.10,.85,smoothstep(14.,42.,R)),1.,smoothstep(.08,.92,h*t/LONG)), K);                 // light fails lower down among long stems
+#endif
+  occ=mix(occ,1.,smoothstep(12.,40.,R)*.6);
   float sh=distance(xz,uDog.xy)<5.?sunThin(p,34.,.0012):1., ds=dogShade(xz);
+#ifdef ENDLESS
+  sh*=treeShade(xz);
+#endif
   float back=sat(dot(-V,uSunDir));
   if(R<16.){ vec3 b=p-uToy.xyz; ds*=1.-.6*smoothstep(.11,.03,length(b))*step(uToy.y,.2); }
   vec3 c=g*(uSunCol*sat(dot(N,uSunDir)*.75+.25)*occ*sh + ambient(N)*occ*ds);
@@ -126,7 +246,12 @@ void main(){
   vC=haze(c,p);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
-const PLAIN = 'varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }';
+// A seed head: spikelets set alternately up the stalk, each tipped with a bristle.
+export const SEED_FRAG = `varying vec3 vC; varying vec4 vS;
+void main(){ float x=vS.x, side=step(0.,x), y=vS.y+side*.5-abs(x)*.9, f=fract(y), lit=1.;
+  if(vS.z>.5){ float edge=mix(1.,.24+.76*smoothstep(0.,.55,f)*smoothstep(1.02,.8,f),vS.w); if(abs(x)>edge) discard; lit=mix(1.,.62+.5*f,vS.w); }
+  gl_FragColor=vec4(vC*lit,1.); }`;
+export const PLAIN = 'varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }';
 
 function grass() {
   const group = new THREE.Group();
@@ -159,8 +284,41 @@ function grass() {
   return group;
 }
 
-function flowers() {
-  // Daisies: eight petals and a domed centre on a bending stem.
+export const DAISY_VERT = /* glsl */ `
+    attribute vec4 aB; attribute float aK, aY; varying vec3 vC; ${COMMON}${FIELD_GLSL}${HEIGHT_GLSL}
+#ifdef ENDLESS
+    uniform vec2 uCentre, uBand;
+#endif
+    void main(){ vec2 xz=aB.xy; float base=aY, grow=1.; 
+#ifdef ENDLESS
+      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY);
+      if(grow<=0.){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
+      base=height(xz);
+#endif
+      float yel=step(.72,aB.w), s=mix(.0105,.0135,aB.z), h=mix(.085,.17,fract(aB.z*7.3)); s*=grow;
+#ifdef ENDLESS
+      h=h*1.25+.085; s*=1.75;               // seen from further off and above, so they stand clear of the grass
+#endif
+     
+      vec3 tr=trodden(xz); h*=1.-tr.z*.8*step(.001,uTreadAt.z); vec3 w=windAt(xz)+vec3(tr.x,0.,tr.y)*1.6; vec3 top=vec3(xz.x,base+h,xz.y)+vec3(w.x,0.,w.z)*h*.5;
+      float a=aB.z*40.; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));
+      vec3 p; vec3 l=position; 
+      if(aK>2.5){ vec3 sd=normalize(cross(cameraPosition-top,vec3(0,1,0))); p=mix(vec3(xz.x,base,xz.y),top,step(aK,3.5))+sd*l.x*.03; }
+      else { l.xz=r*l.xz; vec3 tilt=normalize(vec3(sin(a*3.)*.35+uSunDir.x*.3,1.,cos(a*3.)*.35+uSunDir.z*.3)); vec3 u=normalize(cross(tilt,vec3(0,0,1))), v=cross(u,tilt); p=top+(u*l.x+tilt*l.y+v*l.z)*s*mix(1.,.8,yel); }
+      vec3 alb=aK>2.5?vec3(.12,.2,.03):(aK>1.5||yel>.5)?vec3(.85,.52,.03):vec3(.82,.8,.76);
+      vec3 V=normalize(cameraPosition-p); float sh=sunThrough(p,34.,0.,.003);
+#ifdef ENDLESS
+      sh*=treeShade(xz);
+#endif
+#ifdef ENDLESS
+      p.y=mix(base-.05,p.y,smoothstep(.3,.6,length(cameraPosition.xz-xz)));
+#else
+      p.y=mix(-.05,p.y,smoothstep(.3,.6,length(cameraPosition.xz-xz)));
+#endif
+      vC=haze(alb*(uSunCol*(.42+.3*pow(sat(dot(-V,uSunDir)),2.))*sh+uSkyAmb*.8*dogShade(xz)),p);
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+// One daisy: eight petals and a domed centre on a bending stem.
+export function daisy() {
   const pos = [], col = [], idx = [];
   const v = (x, y, z, k) => { pos.push(x, y, z); col.push(k); return pos.length / 3 - 1; };
   for (let i = 0; i < 11; i++) {
@@ -174,6 +332,10 @@ function flowers() {
   const s0 = v(-0.05, 0, 0, 3), s1 = v(0.05, 0, 0, 3), s2 = v(-0.05, -1, 0, 4), s3 = v(0.05, -1, 0, 4); idx.push(s0, s1, s2, s1, s3, s2);
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(col, 1)); g.setIndex(idx);
+  return g;
+}
+function flowers() {
+  const g = daisy();
   const n = 1500, B = new Float32Array(n * 4), Y = new Float32Array(n);
   for (let i = 0; i < n;) {
     const cr = 0.95 + 19 * Math.pow(rand(), 1.5), ca = rand() * 6.283;
@@ -184,19 +346,7 @@ function flowers() {
     }
   }
   g.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('aY', new THREE.InstancedBufferAttribute(Y, 1)); g.instanceCount = n;
-  const m = new THREE.Mesh(g, fieldMaterial({ side: THREE.DoubleSide, fragmentShader: PLAIN, vertexShader: `
-    attribute vec4 aB; attribute float aK, aY; varying vec3 vC; ${COMMON}${FIELD_GLSL}${HEIGHT_GLSL}
-    void main(){ vec2 xz=aB.xy; float yel=step(.72,aB.w), s=mix(.0105,.0135,aB.z), h=mix(.085,.17,fract(aB.z*7.3));
-      vec3 tr=trodden(xz); h*=1.-tr.z*.8*step(.001,uTreadAt.z); vec3 w=windAt(xz)+vec3(tr.x,0.,tr.y)*1.6; vec3 top=vec3(xz.x,aY+h,xz.y)+vec3(w.x,0.,w.z)*h*.5;
-      float a=aB.z*40.; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));
-      vec3 p; vec3 l=position; 
-      if(aK>2.5){ vec3 sd=normalize(cross(cameraPosition-top,vec3(0,1,0))); p=mix(vec3(xz.x,aY,xz.y),top,step(aK,3.5))+sd*l.x*.03; }
-      else { l.xz=r*l.xz; vec3 tilt=normalize(vec3(sin(a*3.)*.35+uSunDir.x*.3,1.,cos(a*3.)*.35+uSunDir.z*.3)); vec3 u=normalize(cross(tilt,vec3(0,0,1))), v=cross(u,tilt); p=top+(u*l.x+tilt*l.y+v*l.z)*s*mix(1.,.8,yel); }
-      vec3 alb=aK>2.5?vec3(.12,.2,.03):(aK>1.5||yel>.5)?vec3(.85,.52,.03):vec3(.82,.8,.76);
-      vec3 V=normalize(cameraPosition-p); float sh=sunThrough(p,34.,0.,.003);
-      p.y=mix(-.05,p.y,smoothstep(.3,.6,length(cameraPosition.xz-xz)));
-      vC=haze(alb*(uSunCol*(.42+.3*pow(sat(dot(-V,uSunDir)),2.))*sh+uSkyAmb*.8*dogShade(xz)),p);
-      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }` }));
+  const m = new THREE.Mesh(g, fieldMaterial({ side: THREE.DoubleSide, fragmentShader: PLAIN, vertexShader: DAISY_VERT }));
   m.frustumCulled = false; m.renderOrder = 2;
   return m;
 }
@@ -252,14 +402,18 @@ function trees() {
   return group;
 }
 
-function pollen() {
+export function pollen(defines = {}) {
   const n = 260, P = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) P[i] = rand();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  const m = new THREE.Points(g, material({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  const m = new THREE.Points(g, material({ defines, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `varying float vA; ${COMMON}
       void main(){ vec3 q=position; vec3 p=vec3(q.x*9.-4.5+sin(uTime*.3+q.y*30.)*.3, .1+q.y*1.9+sin(uTime*.5+q.x*40.)*.08, q.z*9.-4.5+cos(uTime*.23+q.x*20.)*.3);
+#ifdef ENDLESS
+        p.xz=mod(p.xz+uTime*vec2(.13,.09)-cameraPosition.xz+4.5,9.)-4.5+cameraPosition.xz; p.y+=cameraPosition.y-1.1;
+#else
         p.xz=mod(p.xz+uTime*vec2(.13,.09)+4.5,9.)-4.5;
+#endif
         vec3 d=p-cameraPosition; float l=length(d); float b=pow(sat(dot(d/l,uSunDir)),6.);
         vA=(.05+b*.9)*smoothstep(.5,1.1,l)*(.6+.4*sin(uTime*2.+q.z*50.));
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_PointSize=clamp(.0032/(uPixel*l),1.5,9.); }`,

@@ -21,10 +21,10 @@ const EASE = {
   push: (x) => { const s = 1.1; return x < 1 ? 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2 : 1; },
 };
 // How he moves at a given speed: stride length, share of the stride each foot is down, and when each foot lands.
-const trotness = (v) => ss(1.05, 1.65, v);
-const strideLength = (v) => 0.30 + 0.32 * v;
-const duty = (v) => lerp(0.62, 0.42, trotness(v));
-const landing = (v) => { const k = trotness(v); return { HL: 0, FL: lerp(0.25, 0.5, k), HR: 0.5, FR: lerp(0.75, 1, k) }; };
+export const trotness = (v) => ss(1.05, 1.65, v);
+export const strideLength = (v) => 0.30 + 0.32 * v;
+export const duty = (v) => lerp(0.62, 0.42, trotness(v));
+export const landing = (v) => { const k = trotness(v); return { HL: 0, FL: lerp(0.25, 0.5, k), HR: 0.5, FR: lerp(0.75, 1, k) }; };
 
 // Extra channels on top of the posture controls.
 const FACE = { jaw: SHUT, tongue: 0, lid: 0, earL: 0, earR: 0, aimL: 0, aimR: 0, pant: 0, breath: 1, rate: 0.30, wag: 0, wagHz: 2.2, look: 0, tilt: 0, sniff: 0, bite: 0, gazeX: 0, gazeY: 0, shake: 0, dx: 0, dz: 0 };
@@ -293,8 +293,34 @@ export const pawAt = (list, t, out, trot) => {
 };
 
 const POSE_SIZE = BONES.length * 7, SWAY = BONES.length * 3, EXTRA = 44, STRIDE = POSE_SIZE + SWAY + EXTRA;
-class Spring { constructor(hz, damp, n = 1) { this.w = hz * TAU; this.d = damp; this.x = new Float64Array(n); this.v = new Float64Array(n); }
+export class Spring { constructor(hz, damp, n = 1) { this.w = hz * TAU; this.d = damp; this.x = new Float64Array(n); this.v = new Float64Array(n); }
   step(i, target, dt, push = 0) { const n = 3, h = dt / n; for (let k = 0; k < n; k++) { this.v[i] += ((target - this.x[i]) * this.w * this.w - 2 * this.d * this.w * this.v[i] + push) * h; this.x[i] += this.v[i] * h; } return this.x[i]; } }
+
+// His ears and coat, each lagging behind the bone it grows from. Step it once a frame, straight after the pose is solved.
+export class Coat {
+  constructor() {
+    const n = BONES.length; this.ear = new Spring(4.2, 0.28, 4); this.fur = new Spring(2.6, 0.34, n * 3); this.sway = new Float64Array(n * 3); this.ears = [0, 0, 0, 0]; this.fresh = true;
+    this.was = Array.from({ length: n }, () => V()); this.vel = Array.from({ length: n }, () => V()); this.headVel = V(); this.headWas = V(); this.headAcc = V();
+  }
+  // up, aim: where his ears are held, left then right.
+  step(pose, heading, up, aim, dt) {
+    const { ear, fur, was, vel, headVel, headWas, headAcc } = this, first = this.fresh; this.fresh = false;
+    pose.point(BONE.head, HEAD_AIM, p); a.copy(p).sub(headWas).divideScalar(dt); if (first) a.set(0, 0, 0); headAcc.copy(a).sub(headVel).divideScalar(dt).clampLength(0, 60); headVel.copy(a); headWas.copy(p);
+    const down = headAcc.y;
+    for (const i of [0, 1]) this.ears[i] = ear.step(i, up[i], dt, clamp(-down * 13, -260, 260));
+    for (const i of [0, 1]) this.ears[2 + i] = ear.step(2 + i, aim[i], dt, clamp((headAcc.x * Math.sin(heading) + headAcc.z * Math.cos(heading)) * -7, -160, 160));
+    for (let i = 0; i < was.length; i++) {
+      p.copy(restPivot[i]); p.y -= 0.05; pose.point(i, p, a);
+      if (first) was[i].copy(a);
+      const vx = (a.x - was[i].x) / dt, vy = (a.y - was[i].y) / dt, vz = (a.z - was[i].z) / dt, ax = clamp((vx - vel[i].x) / dt, -45, 45), ay = clamp((vy - vel[i].y) / dt, -45, 45), az = clamp((vz - vel[i].z) / dt, -45, 45);
+      vel[i].set(vx, vy, vz); was[i].copy(a);
+      const g = 16, air = 0.10;                                                          // inertia, and air drag when he runs
+      const s0 = fur.step(i * 3, -vx * air, dt, -ax * g), s1 = fur.step(i * 3 + 1, -vy * air, dt, -ay * g), s2 = fur.step(i * 3 + 2, -vz * air, dt, -az * g), q = Math.min(1, 1.1 / (Math.hypot(s0, s1, s2) + 1e-6));
+      this.sway[i * 3] = s0 * q; this.sway[i * 3 + 1] = s1 * q; this.sway[i * 3 + 2] = s2 * q;
+    }
+  }
+}
+const p = V(), a = V();
 
 export class Performance {
   constructor(actor, seconds, toy, facing) {
@@ -303,8 +329,8 @@ export class Performance {
   }
   #run(A, toyStart, facing) {
     const dt = 1 / FPS, pose = new Pose(), c = {}, paws = LEG_NAMES.map(() => pawState()), n = BONES.length;
-    const smooth = new Spring(7.5, 1, CONTROLS.length), head = new Spring(1.6, 0.92, 3), ear = new Spring(4.2, 0.28, 4), fur = new Spring(2.6, 0.34, n * 3), tail = new Spring(1.9, 0.42, 2), push = new Spring(2.6, 1), lid = 0;
-    const was = Array.from({ length: n }, () => V()), vel = Array.from({ length: n }, () => V()), p = V(), a = V(), headVel = V(), headWas = V(), headAcc = V();
+    const smooth = new Spring(7.5, 1, CONTROLS.length), head = new Spring(1.6, 0.92, 3), coat = new Coat(), tail = new Spring(1.9, 0.42, 2), push = new Spring(2.6, 1), lid = 0;
+    const p = V();
     let wagPhase = 0, breathPhase = 0, pantPhase = 0, sniffPhase = 0, headingWas = null, nextBlink = 2.2, blinkSeed = 3;
     const rand = () => { blinkSeed = (blinkSeed * 16807) % 2147483647; return blinkSeed / 2147483647; }, blinks = [...A.blinks];
     const toy = { pos: toyStart.clone(), vel: V(), rot: new THREE.Quaternion().setFromAxisAngle(UP, facing), held: false, flop: new Spring(2.4, 0.26, 3), squeeze: new Spring(7, 0.55, 1), was: V() };
@@ -356,19 +382,11 @@ export class Performance {
       if (f >= 0 && pose.strain > this.strain) { this.strain = pose.strain; this.strainAt = t; }
       if (f >= 0 && pose.short > (this.short ?? 0)) { this.short = pose.short; this.shortAt = t; }
       // Springs: ears, then the coat, each driven by how its own bone is accelerating.
-      pose.point(BONE.head, HEAD_AIM, p); a.copy(p).sub(headWas).divideScalar(dt); if (f === -warm) a.set(0, 0, 0); headAcc.copy(a).sub(headVel).divideScalar(dt).clampLength(0, 60); headVel.copy(a); headWas.copy(p);
-      const down = headAcc.y, up = [F.earL, F.earR], aim = [F.aimL, F.aimR];
-      const e = [0, 1].map((i) => ear.step(i, up[i], dt, clamp(-down * 13, -260, 260))), m = [0, 1].map((i) => ear.step(2 + i, aim[i], dt, clamp((headAcc.x * Math.sin(root.heading) + headAcc.z * Math.cos(root.heading)) * -7, -160, 160)));
-      const o = Math.max(0, f) * STRIDE, D = this.data;
-      for (let i = 0; i < n; i++) {
-        p.copy(restPivot[i]); p.y -= 0.05; pose.point(i, p, a);
-        if (f === -warm) was[i].copy(a);
-        const vx = (a.x - was[i].x) / dt, vy = (a.y - was[i].y) / dt, vz = (a.z - was[i].z) / dt, ax = clamp((vx - vel[i].x) / dt, -45, 45), ay = clamp((vy - vel[i].y) / dt, -45, 45), az = clamp((vz - vel[i].z) / dt, -45, 45);
-        vel[i].set(vx, vy, vz); was[i].copy(a);
-        const g = 16, air = 0.10;                                                          // inertia, and air drag when he runs
-        const s0 = fur.step(i * 3, -vx * air, dt, -ax * g), s1 = fur.step(i * 3 + 1, -vy * air, dt, -ay * g), s2 = fur.step(i * 3 + 2, -vz * air, dt, -az * g), q = Math.min(1, 1.1 / (Math.hypot(s0, s1, s2) + 1e-6));
-        if (f < 0) continue;
-        D.set([pose.pos[i].x, pose.pos[i].y, pose.pos[i].z, pose.rot[i].x, pose.rot[i].y, pose.rot[i].z, pose.rot[i].w], o + i * 7); D.set([s0 * q, s1 * q, s2 * q], o + POSE_SIZE + i * 3);
+      coat.step(pose, root.heading, [F.earL, F.earR], [F.aimL, F.aimR], dt);
+      const o = Math.max(0, f) * STRIDE, D = this.data, e = coat.ears;
+      if (f >= 0) {
+        for (let i = 0; i < n; i++) D.set([pose.pos[i].x, pose.pos[i].y, pose.pos[i].z, pose.rot[i].x, pose.rot[i].y, pose.rot[i].z, pose.rot[i].w], o + i * 7);
+        D.set(coat.sway, o + POSE_SIZE);
       }
       this.#toy(A, toy, pose, t, f >= 0 ? dt : 0, F.bite);
       if (f < 0) continue;
@@ -376,7 +394,7 @@ export class Performance {
       if (t > nextBlink) { if (F.lid < 0.4) blinks.push({ t, dur: 0.15 }); nextBlink = t + 1.6 + rand() * 3.2; }
       let shut = F.lid; for (const b of blinks) { const u = (t - b.t) / b.dur; if (u > 0 && u < 1.4) shut = Math.max(shut, u < 0.4 ? ss(0, 0.4, u) : 1 - ss(0.5, 1.4, u)); }
       const x = o + POSE_SIZE + SWAY;
-      D.set([root.x, root.z, root.heading, F.jaw + panting * 0.03, panting * -0.05, F.tongue, shut, e[0], e[1], m[0], m[1],
+      D.set([root.x, root.z, root.heading, F.jaw + panting * 0.03, panting * -0.05, F.tongue, shut, e[0], e[1], e[2], e[3],
         clamp(eyeW + F.gazeX, -0.34, 0.34) / 0.7, clamp(eyeP + F.gazeY, -0.24, 0.18), breath * 0.026 * F.breath + panting * 0.012 + sniffing * 0.012,
         toy.pos.x, toy.pos.y, toy.pos.z, toy.rot.x, toy.rot.y, toy.rot.z, toy.rot.w, toy.held ? 1 : 0, v, c.cy, c.hy, ...paws.flatMap((w) => [w.pos.x, w.pos.y, w.pos.z]), breath * F.breath, F.pant, ...toy.flop.x, toy.squeeze.x[0]], x);
     }

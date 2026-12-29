@@ -1,6 +1,6 @@
 // Assembles the baked dog: skin, hair and eyes.
 import * as THREE from 'three';
-import { COMMON, material } from './shared.js';
+import { COMMON, material, drawsFloats } from './shared.js';
 import { RIG, RIG_GLSL, FUR, FUR_GLSL } from './rig.js';
 import { ribbonBatch, dataTexture, BATCH_GLSL } from './batch.js';
 import { EYE, HEAD, HEAD_SCALE, headToWorld } from './anatomy.js';
@@ -12,7 +12,7 @@ export const LAYER_SHADOW = 1;
 
 // Skylight plus the soft warm bounce his own white chest throws back.
 // Fur sits below the brightest tones, so sunlit white keeps its shape.
-const BOUNCE = '\n#define COAT .74\nvec3 coatAmbient(vec3 n){ return mix(vec3(.36,.335,.26), uSkyAmb*1.4, n.y*.5+.55)+fill(n); }\n// Sun on his white chest, thrown back up under his chin.\nvec3 chestGlow(vec3 p, vec3 n){ vec3 d = p-uChin.xyz; return uSunCol*(uChin.w*sat(.25-n.y)*exp(-dot(d,d)*120.)); }';
+const BOUNCE = '\n#define COAT .74\nvec3 coatAmbient(vec3 n){ return mix(vec3(.36,.335,.26), uSkyAmb*1.4, n.y*.5+.55)+fill(n); }\n// Sun on his white chest, thrown back up under his chin.\nvec3 chestGlow(vec3 p, vec3 n){ vec3 d = p-uChin.xyz; return uSunCol*(uChin.w*sat(.25-n.y)*exp(-dot(d,d)*120.)); }\n// Light left among tall grass, less the lower down.\nuniform vec2 uDeep; float inGrass(vec3 p){ return mix(.36, 1., smoothstep(-1.,.25,(p.y-uDeep.x)/uDeep.y)); }';
 
 const SKIN_VERT = /* glsl */ `
 attribute vec4 aNrm, aCol, aBone, aWt;
@@ -70,6 +70,7 @@ void main(){
   glint *= smoothstep(.17,.4,vWet)*smoothstep(.35,.8,vAo);                     // dry lips don't sparkle
 #endif
   c += vWet*(uSunCol*pow(sat(dot(N,H)),70.)*glint*sh + mirror(reflect(-V,N),N)*F*vAo*1.4 + uSkyAmb*pow(sat(dot(N,normalize(V+vec3(0,1,0)))),14.)*.12*vAo);
+  if (uDeep.y > 0.) c *= inGrass(vP);
   gl_FragColor = vec4(c,1.);
 }`;
 
@@ -77,7 +78,15 @@ void main(){
 // One texel per hair in each of four textures, one per control point. The spare channel holds the normal, random, length, softness.
 const FUR_FRAG = /* glsl */ `
 precision highp isampler2D;
-layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3;
+
+#ifdef BITS
+layout(location=0) out highp uvec4 o0;
+#define POSED floatBitsToUint
+#else
+layout(location=0) out vec4 o0;
+#define POSED
+#endif
+layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3;
 uniform isampler2D uPts; uniform sampler2D uCol, uNrm, uSkin;
 ${COMMON}${RIG_GLSL}${FUR_GLSL}
 ivec2 cell(int i){ return ivec2(i & 2047, i >> 11); }
@@ -99,7 +108,7 @@ vec4 point(vec4 a, int k){
     vec3 u; float was = solid(still, REST_A[i], REST_B[i], u);
     p += dir*max(0., min(was, .012*t)-now);
   }
-  float floor_ = uGround + .003 + .012*a.w*float(k==1);
+  float floor_ = groundAt(p.xz) + .003 + .012*a.w*float(k==1);
   if (p.y < floor_) { vec3 o = p-q; p.xz += normalize(o.xz+1e-5)*(floor_-p.y)*.35; p.y = floor_; }
   }
 #endif
@@ -112,7 +121,7 @@ void main(){
   vec4 bone = texelFetch(uSkin, cell(id*2), 0)*255., w = texelFetch(uSkin, cell(id*2+1), 0);
   gSkull = float(ofSkull(root.xyz)); gJaw = jawShare(inSkull(root.xyz));                // a whole hair moves with the lip it grows from
   blendBones(bone, w, M, T);
-  q = root.xyz; Q = mat3(1.); rig(q, Q); root0 = q; q = M*q+T; q.y = max(q.y, uGround+.002); Q = M*Q;
+  q = root.xyz; Q = mat3(1.); rig(q, Q); root0 = q; q = M*q+T; q.y = max(q.y, groundAt(q.xz)+.002); Q = M*Q;
   ivec4 b = ivec4(bone+.5);
 #ifdef LONG
   // Gravity re-hangs hair on a part of him that has tipped over. It may bend a hair but never shove it back up its own length,
@@ -121,12 +130,20 @@ void main(){
   if (gTail < .5) { hang -= now*min(0., dot(hang,now)); hang.y -= uSettle*max(0., now.y-lay.y); }
   sway = uSway[b.x]*w.x + uSway[b.y]*w.y + uSway[b.z]*w.z + uSway[b.w]*w.w + hang*.42*smoothstep(.02,.07,L);
 #endif
-  o0 = vec4(q, packNormal(normalize(Q*texelFetch(uNrm, cell(id), 0).xyz)));
+  o0 = POSED(vec4(q, packNormal(normalize(Q*texelFetch(uNrm, cell(id), 0).xyz))));
   o1 = point(a1, 1); o2 = point(a2, 2); o3 = point(a3, 3);
 }`;
 
 const HAIR_VERT = /* glsl */ `
-uniform highp isampler2D uPts; uniform highp sampler2D uPosed0, uPosed1, uPosed2, uPosed3; uniform sampler2D uCol, uNrm;
+uniform highp isampler2D uPts;
+#ifdef BITS
+uniform highp usampler2D uPosed0;
+#define POSED uintBitsToFloat
+#else
+uniform highp sampler2D uPosed0;
+#define POSED
+#endif
+uniform highp sampler2D uPosed1, uPosed2, uPosed3; uniform sampler2D uCol, uNrm;
 varying vec3 vC;
 ${COMMON}${BATCH_GLSL}
 ${BOUNCE}
@@ -134,7 +151,7 @@ vec3 unpackNormal(float f){ vec2 o = vec2(floor(f/2048.), mod(f,2048.))/2047.*2.
 uniform float uWidth;
 void main(){
   int id = ribbonId();
-  ivec2 at = cell(id); vec4 a0=texelFetch(uPosed0,at,0), a1=texelFetch(uPosed1,at,0), a2=texelFetch(uPosed2,at,0), a3=texelFetch(uPosed3,at,0); // the first is a place, the rest are offsets from it
+  ivec2 at = cell(id); vec4 a0=POSED(texelFetch(uPosed0,at,0)), a1=texelFetch(uPosed1,at,0), a2=texelFetch(uPosed2,at,0), a3=texelFetch(uPosed3,at,0); // the first is a place, the rest are offsets from it
   vec3 N = unpackNormal(a0.w);
 #ifndef SHADOW
   // Skip hairs on the far side of the dog. Decided from the root so the whole hair agrees.
@@ -182,6 +199,7 @@ void main(){
   float back = pow(sat(dot(-V,uSunDir)), 5.), edge = pow(1.-abs(dot(N,V)), 1.5);
   c += uSunCol*sqrt(base)*back*edge*sun*t*(.35+soft)*2.4;
   c += uSkyAmb*sqrt(base)*edge*.07*ao*t;
+  if (uDeep.y > 0.) c *= inGrass(p);
   vC = c;
   p += S*position.x*wd;
   gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
@@ -227,24 +245,25 @@ export async function createDog(renderer) {
     if (n === 'body' || n === 'tongue' || n.startsWith('ear')) both(new THREE.Mesh(g, n === 'tongue' ? tongueCaster : caster)).layers.set(LAYER_SHADOW);
   }
 
-  const thinning = []; dog.share = 1; // share of the long coat to draw
+  const bits = drawsFloats(renderer) ? {} : { BITS: 1 };      // where a GPU cannot draw 32-bit floats, they travel as whole numbers with the same bits
+  const thinning = []; dog.share = dog.far = 1; // share of the long coat to draw, and of all of it from a few metres off
   const passes = [], quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.Camera(); quad.frustumCulled = false;
   for (const [n, segs, shadowSegs, shadowShare] of [['long', 4, 1, 0.3], ['short', 2, 1, 0.06]]) {
     const data = { uPts: { value: dataTexture(get(`${n}.pts`)) }, uCol: { value: dataTexture(get(`${n}.col`)) }, uNrm: { value: dataTexture(get(`${n}.nrm`)) } };
     const count = manifest.buffers[`${n}.col`].count / 4;
     const posed = new THREE.WebGLRenderTarget(2048, Math.ceil(count / 2048), { count: 4, type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-    posed.textures.forEach((t, i) => { if (i) t.type = THREE.HalfFloatType; });
-    passes.push([posed, material({ vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: FUR_FRAG, glslVersion: THREE.GLSL3, defines: n === 'long' ? { LONG: 1 } : {}, depthTest: false, depthWrite: false,
+    posed.textures.forEach((t, i) => { if (i) t.type = THREE.HalfFloatType; else if (bits.BITS) Object.assign(t, { type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI' }); });
+    passes.push([posed, material({ vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: FUR_FRAG, glslVersion: THREE.GLSL3, defines: n === 'long' ? { LONG: 1, ...bits } : bits, depthTest: false, depthWrite: false,
       uniforms: { ...RIG, ...FUR, ...data, uSkin: { value: dataTexture(get(`${n}.skin`)) } } })]);
     posed.textures.forEach((t, i) => { data[`uPosed${i}`] = { value: t }; });
-    const hair = (defines, width) => material({ vertexShader: HAIR_VERT, fragmentShader: HAIR_FRAG, defines, side: THREE.DoubleSide,
+    const hair = (defines, width) => material({ vertexShader: HAIR_VERT, fragmentShader: HAIR_FRAG, defines: { ...defines, ...bits }, side: THREE.DoubleSide,
       uniforms: { ...RIG, ...data, uWidth: { value: width } } });
     const m = both(new THREE.Mesh(ribbonBatch(segs, 0, count), hair({}, 1))); m.renderOrder = 0; m.name = `hair-${n}`;
     // From orbit distance hairs are thinner than a pixel, so draw an even thinning of slightly wider ones.
     const full = m.geometry.instanceCount;
     posed.scissorTest = true;
     thinning.push((camera) => {
-      const k = (1 - 0.3 * THREE.MathUtils.smoothstep(camera.position.distanceTo(headPosition), 1.1, 1.8)) * (n === 'long' ? dog.share : 1);
+      const d = camera.position.distanceTo(headPosition), k = (1 - 0.3 * THREE.MathUtils.smoothstep(d, 1.1, 1.8)) * (n === 'long' ? dog.share : 1) * THREE.MathUtils.lerp(1, dog.far, THREE.MathUtils.smoothstep(d, 1.8, 3.4));
       m.geometry.instanceCount = Math.ceil(full * k); m.material.uniforms.uWidth.value = 1 / Math.sqrt(k);
       posed.scissor.set(0, 0, 2048, Math.ceil((count * Math.max(k, shadowShare)) / 2048) + 1);             // pose only the hairs that will be drawn
     });

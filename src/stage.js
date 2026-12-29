@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U, SUN_DIR } from './shared.js';
 import { createDog, headPosition, LAYER_SHADOW } from './dog.js';
-import { Pose, applyPose, FUR } from './rig.js';
+import { Pose, applyPose, FUR, RIG } from './rig.js';
 import { BONE } from './skeleton.js';
 import { HEAD, headToWorld } from './anatomy.js';
 import { createField, paintField, height } from './field.js';
@@ -12,6 +12,7 @@ import { createToy } from './toy.js';
 
 const TARGET_MS = 1000 / 60;
 const MAX_PIXELS = 1.7e6;
+let pixels = MAX_PIXELS;
 
 export const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.autoClear = false;
@@ -54,6 +55,7 @@ const LIGHTS = {
   day: { sun: SUN_DIR.clone(), col: [2.42, 2.12, 1.68], sky: [0.36, 0.45, 0.6], ground: [0.2, 0.22, 0.1], warm: 0, mist: [0, 2], mistCol: [0.62, 0.62, 0.62], exposure: 1.22 },
   morning: { sun: new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 12.5), THREE.MathUtils.degToRad(62)), col: [2.75, 1.86, 1.05], sky: [0.40, 0.43, 0.54], ground: [0.25, 0.21, 0.10], warm: 1, mist: [0.020, 1.7], mistCol: [0.66, 0.58, 0.52], exposure: 1.30 },
 };
+export const light = { onDog: 1 }; // share of the sun that reaches him
 export function setLight(name) {
   const L = LIGHTS[name]; if (setLight.now === name) return; setLight.now = name;
   SUN_DIR.copy(L.sun); U.uSunCol.value.setRGB(...L.col); U.uSkyAmb.value.setRGB(...L.sky); U.uGndAmb.value.setRGB(...L.ground);
@@ -69,16 +71,17 @@ export function standAt(x = 0, z = 0, heading = 0) {
   root.position.set(x, height(x, z), z); root.turn.setFromAxisAngle(Y, heading); root.heading = heading;
   pose.place(root.position, root.turn);
   U.uDog.value.set(x, z, Math.sin(heading), Math.cos(heading));
-  FUR.uGround.value = root.position.y; FUR.uStill.value = 1;
+  FUR.uGround.value = root.position.y; FUR.uStill.value = 1; FUR.uTilt.value.set(0, 0);
   shadowTarget.copy(HOME).applyQuaternion(root.turn).add(root.position);
 }
 export const shadowTarget = HOME.clone();
 // Everything around him that depends on where he is, taken from the pose itself.
 const mid = new THREE.Vector3();
-export function followPose(heading) {
+// `ground` gives the height at x, z; `tilt` how it slopes there.
+export function followPose(heading, ground = height, tilt) {
   const h = pose.pos[BONE.pelvis], c = pose.pos[BONE.chest]; mid.addVectors(h, c).multiplyScalar(0.5);
   U.uDog.value.set(mid.x + 0.06 * Math.sin(heading), mid.z + 0.06 * Math.cos(heading), Math.sin(heading), Math.cos(heading));
-  root.position.set(mid.x, height(mid.x, mid.z), mid.z); root.turn.setFromAxisAngle(Y, heading); root.heading = heading;
+  root.position.set(mid.x, ground(mid.x, mid.z), mid.z); FUR.uTilt.value.set(tilt?.x ?? 0, tilt?.z ?? 0); root.turn.setFromAxisAngle(Y, heading); root.heading = heading;
   FUR.uGround.value = root.position.y; FUR.uStill.value = 0; shadowTarget.copy(mid);
 }
 // How much light his chest throws up under his jaw: most when he faces the sun.
@@ -100,17 +103,25 @@ export function setLens(fov) {
 }
 export function resize() {
   const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2);
-  const cap = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h * dpr * dpr)));
+  const cap = Math.min(1, Math.sqrt(pixels / (w * h * dpr * dpr)));
   renderer.setPixelRatio(dpr * cap * scale); renderer.setSize(w, h);
   const b = renderer.getDrawingBufferSize(new THREE.Vector2());
   post.setSize(b.x, b.y);
   camera.aspect = w / h; camera.updateProjectionMatrix(); setLens(camera.fov);
 }
 addEventListener('resize', resize); resize();
+addEventListener('orientationchange', () => setTimeout(resize, 350));       // some phones report the old size until they have finished turning
+// Sets how many pixels may be drawn, or puts the usual number back.
+export function spend(most = MAX_PIXELS) { pixels = most; scale = 1; resize(); }
+// Milliseconds a frame takes to draw. Reading a pixel back makes the page wait until the GPU has finished.
+export function timeFrame(draw) {
+  const gl = renderer.getContext(), pixel = new Uint8Array(4), wait = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
+  for (let i = 0; i < 3; i++) draw(); wait(); const from = performance.now(); for (let i = 0; i < 5; i++) draw(); wait(); return (performance.now() - from) / 5;
+}
 
 // Draws one frame from whatever pose, face and camera are set.
 export function render(t) {
-  U.uTime.value = t;
+  U.uTime.value = t; RIG.uSunCol.value.copy(U.uSunCol.value).multiplyScalar(light.onDog);
   applyPose(pose); pose.point(BONE.head, HEAD_REST, headPosition); lightChin();
   renderer.info.reset();
   dog.poseFur(camera);
@@ -123,14 +134,16 @@ export function render(t) {
 
 // ---- resolution that adapts to hold the frame rate ------------------------
 let last = 0, slow = 0, frames = 0, sum = 0;
+export const pace = { target: TARGET_MS, slower: null }; // slower(ms) may lighten the scene in some better way than by drawing fewer pixels; it returns whether it did
 export const stats = { fps: 0, scale: 1 };
 export function adapt(now) {
   const dt = now - last; last = now;
   if (dt > 100 || now < 4000) return; // ignore hiccups and the first seconds of loading
   sum += dt; if (++frames < 45) return;
   const avg = sum / frames; stats.fps = 1000 / avg; frames = 0; sum = 0;
-  slow = avg > TARGET_MS * 1.06 ? slow + 1 : 0;
-  if (slow >= 2 && scale > 0.5) { scale *= 0.92; slow = 0; resize(); }
+  slow = avg > pace.target * 1.06 ? slow + 1 : 0;
+  if (slow >= 2 && pace.slower?.(avg)) slow = 0;
+  else if (slow >= 2 && scale > 0.5) { scale *= 0.92; slow = 0; resize(); }
   stats.scale = scale;
 }
 

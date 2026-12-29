@@ -6,7 +6,9 @@ import * as stage from './stage.js';
 import * as body from './body.js';
 import { Actor } from './actor.js';
 import { createFilm } from './film.js';
+import { createGame } from './game.js';
 import { renderSound, Player } from './sound.js';
+import { Meadow } from './meadow.js';
 
 const { camera } = stage;
 const ORBIT_SECONDS = 32;
@@ -81,16 +83,47 @@ const seek = (t) => { clock = Math.min(film.duration, Math.max(0, t)); wakeBar()
 const jump = (by) => { const i = film.shotAt(clock).index, back = by < 0 && clock - film.shots[i].start > 0.6 ? 0 : by; seek(film.shots[Math.min(film.shots.length - 1, Math.max(0, i + back))].start + 0.001); };
 const wakeBar = () => { idleAt = performance.now() + 2200; ui.remove('idle'); };
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-function mute(on) { sound.mute(on); ui.toggle('muted', on); $('mute').setAttribute('aria-label', on ? 'Unmute' : 'Mute'); }
+function mute(on) { sound.mute(on); ui.toggle('muted', on); for (const id of ['mute', 'hush']) $(id).setAttribute('aria-label', on ? 'Unmute' : 'Mute'); }
 // Fades to black, does something, and fades up again.
 function through(fn) { if (onDark) return; veilTo = 0; ui.add('busy'); onDark = fn; }
 function openFilm(at = 0, play = true) {
-  getFilm(); mode = 'film'; clock = at; setPlaying(play); $('play').hidden = true; $('bar').hidden = false;
+  getFilm(); mode = 'film'; clock = at; setPlaying(play); $('menu').hidden = true; $('bar').hidden = false;
 }
-function openPortrait() { setPlaying(false); film?.leave(); mode = 'portrait'; $('bar').hidden = true; $('play').hidden = false; ui.remove('idle'); }
+function openPortrait() { setPlaying(false); film?.leave(); mode = 'portrait'; $('bar').hidden = true; $('menu').hidden = false; ui.remove('idle'); }
 
 $('play').onclick = () => { sound.wake(); through(() => openFilm()); };
 $('leave').onclick = () => through(openPortrait);
+
+// ---- game --------------------------------------------------------------------
+let game, meadow;
+// The browser allows sound only once a key or button has been pressed, so this is called on each until it is heard.
+function listen() { if (meadow && sound.ctx.state === 'running') return; sound.wake(); meadow ??= new Meadow(sound.ctx, sound.gain); if (mode === 'game') meadow.start(); }
+const getGame = () => { if (game) return game; game = createGame(stage); game.onStart = () => $('hint').classList.add('gone'); return game; };
+function openGame() { getGame().enter(); mode = 'game'; ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('quit').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); meadow?.start(); }
+function leaveGame() { game.leave(); meadow?.stop(); mode = 'portrait'; ui.remove('playing'); $('hint').hidden = $('quit').hidden = $('hush').hidden = true; $('menu').hidden = false; }
+$('run').onclick = (e) => { e.currentTarget.blur(); listen(); through(openGame); };
+// Fingers bring up the stick and the jump button; keys put them away again.
+ui.toggle('touch', matchMedia('(hover: none) and (pointer: coarse)').matches);
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') ui.add('touch'); }, true);
+$('leap').onpointerdown = (e) => { e.preventDefault(); game.leap(); listen(); };
+$('leap').onpointerup = () => listen();
+$('leap').onclick = (e) => { if (e.detail === 0) game.leap(); };                 // pressed by a screen reader, not a finger
+// Keeps a long press or a double tap from selecting, zooming or opening a menu while he is being steered.
+for (const id of ['touchstart', 'contextmenu']) addEventListener(id, (e) => { if (mode === 'game' && e.cancelable && !e.target.closest?.('.quit')) e.preventDefault(); }, { passive: false });
+$('hush').onclick = (e) => { e.currentTarget.blur(); listen(); mute(!sound.muted); };
+$('quit').onclick = () => through(leaveGame);
+addEventListener('keydown', (e) => {
+  if (mode !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') { through(leaveGame); return e.preventDefault(); }
+  if (e.code === 'Space' && e.target.closest?.('button')) return;              // space on a focused button presses it
+  if (e.key === 'm' && !e.repeat) { listen(); mute(!sound.muted); }
+  if (game.key(e.code, true)) { ui.remove('touch'); listen(); e.preventDefault(); }
+});
+addEventListener('keyup', (e) => { if (mode === 'game') game.key(e.code, false); });
+addEventListener('blur', () => game?.release());
+stage.renderer.domElement.addEventListener('pointerdown', (e) => { if (mode === 'game') { e.target.setPointerCapture(e.pointerId); game.pointer('down', e); listen(); } });
+for (const type of ['move', 'up', 'cancel']) stage.renderer.domElement.addEventListener(`pointer${type}`, (e) => { if (mode === 'game') { game.pointer(type, e); if (type === 'up') listen(); } });
+
 $('toggle').onclick = () => toggle();
 $('mute').onclick = () => { sound.wake(); mute(!sound.muted); };
 function toggle() { sound.wake(); if (!playing && clock > film.duration - 0.1) clock = 0; setPlaying(!playing); }
@@ -119,7 +152,8 @@ addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); if (document.hidden) game?.release();
+  if (mode === 'game' && meadow) sound.ctx[document.hidden ? 'suspend' : 'resume'](); });
 
 // ---- the loop --------------------------------------------------------------------
 function frame(ms) {
@@ -128,6 +162,7 @@ function frame(ms) {
   if (onDark && veil <= 0) { const f = onDark; onDark = null; f(); veilTo = 1; ui.remove('busy'); last = performance.now(); }
   stage.post.veil = veil * veil * (3 - 2 * veil);
   stage.adapt(ms);
+  if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); return; }
   if (mode === 'portrait') return draw(ms / 1000, START + (ms / 1000 / ORBIT_SECONDS) * Math.PI * 2);
   if (playing) {
     clock += dt; sound.follow(clock);
@@ -143,9 +178,10 @@ if (params.has('a')) {           // one still of the portrait
   f(); addEventListener('resize', f); requestAnimationFrame(f);
 } else {
   if (params.has('film')) openFilm(+(params.get('t') ?? 0), !params.has('t')); // ?film plays it, ?film&t=12 holds on that moment
-  else $('play').hidden = false;
+  else if (params.has('game')) openGame();                                     // ?game goes straight in
+  else $('menu').hidden = false;
   stage.renderer.setAnimationLoop(frame);
 }
 
 // Hooks for inspecting single frames and timing the GPU.
-Object.assign(window, { dogScene: { ...stage, draw, at, RIG, THREE, showPosture, showMoment, Actor, body, getFilm, sound, renderSound } });
+Object.assign(window, { dogScene: { ...stage, draw, at, RIG, THREE, showPosture, showMoment, Actor, body, getFilm, getGame, sound, renderSound, Meadow, getMeadow: () => meadow } });

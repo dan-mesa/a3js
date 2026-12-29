@@ -1,5 +1,6 @@
 // Final image: bloom, filmic tone curve, a touch of sun flare, vignette and grain.
 import * as THREE from 'three';
+import { drawsFloats } from './shared.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const LEVELS = 4;
@@ -7,7 +8,7 @@ const LEVELS = 4;
 export class Post {
   constructor(renderer) {
     this.r = renderer;
-    const hdr = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' }; // half the bandwidth of RGBA16F
+    const hdr = drawsFloats(renderer) ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : { type: THREE.HalfFloatType }; // the first is half the bandwidth
     const opt = { ...hdr, depthBuffer: false };
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...hdr, samples: 4, resolveDepthBuffer: false, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.near = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.soft = this.near.clone();

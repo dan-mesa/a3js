@@ -29,6 +29,14 @@ export const U = {
   uChin: { value: new THREE.Vector4(0, -9, 0, 0) }, // under his jaw, and how brightly his white chest lights it from below
 };
 
+// Whether this GPU can draw into textures of 32-bit or packed floats. Some phones can only read them.
+export const drawsFloats = (renderer) => {
+  const gl = renderer.getContext(), was = gl.getParameter(gl.FRAMEBUFFER_BINDING), tex = gl.createTexture(), fb = gl.createFramebuffer(); let ok = !!gl.getExtension('EXT_color_buffer_float');
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  for (const format of ok ? [gl.RGBA32F, gl.R11F_G11F_B10F] : []) { gl.texImage2D(gl.TEXTURE_2D, 0, format, 4, 4, 0, format === gl.RGBA32F ? gl.RGBA : gl.RGB, gl.FLOAT, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); ok &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, was); gl.deleteFramebuffer(fb); gl.deleteTexture(tex); renderer.resetState(); return ok;
+};
+
 export const COMMON = /* glsl */ `
 uniform float uTime, uShadowDepth, uPixel;
 uniform vec3 uSunDir, uSunCol, uSkyAmb, uGndAmb;
@@ -69,9 +77,20 @@ float sunThin(vec3 wp, float k, float r){
   vec2 e = exp(-max(d, 0.)*k);
   return (e.x+e.y)*.5;
 }
+// The same noise, repeating every n cells.
+float lattice(vec2 p, vec2 n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash21(mod(i,n)), hash21(mod(i+vec2(1,0),n)), f.x), mix(hash21(mod(i+vec2(0,1),n)), hash21(mod(i+vec2(1,1),n)), f.x), f.y); }
+#ifdef ENDLESS
+uniform vec2 uGustPhase; // keeps gusts unbroken when the world is re-centred (terrain.js)
+#endif
 vec3 windAt(vec2 p){ // gusts rolling across the field
+#ifdef ENDLESS
+  float g = lattice(p*.35 - uTime*vec2(.55,.32), vec2(70.));
+  float f = sin(uTime*2.1 + p.x*1.7 + p.y*1.1 + uGustPhase.x)*.5 + sin(uTime*3.7 + p.x*3.1 - p.y*2.3 + uGustPhase.y)*.25;
+#else
   float g = vnoise(p*.35 - uTime*vec2(.55,.32));
   float f = sin(uTime*2.1 + p.x*1.7 + p.y*1.1)*.5 + sin(uTime*3.7 + p.x*3.1 - p.y*2.3)*.25;
+#endif
   return vec3(.8,0.,.6)*(g*g*1.3 + f*.22*(.35+g));
 }
 `;

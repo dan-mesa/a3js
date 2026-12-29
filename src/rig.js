@@ -9,6 +9,7 @@ const B = BONES.length, S = SOLIDS.length;
 export const SHUT = -JAW.open;         // the jaw swing that closes his mouth. Any further and his lower jaw sinks into his skull
 export const SEAL = [0.008, 0.002, 0.2]; // closed lips: how far the lower one lifts and moves forward, and how much of his chin tucks up with it
 export const RIG = {
+  uSunCol: { value: new THREE.Color() },    // the sun that reaches him: less than the field gets when he is under a tree. stage.js sets it
   uHeadRot: { value: new THREE.Vector3() }, // yaw, pitch, roll
   uWag: { value: new THREE.Vector2() }, uBreath: { value: 0 },
   uGaze: { value: new THREE.Vector2() }, uBlink: { value: 0 },
@@ -17,13 +18,14 @@ export const RIG = {
   uPant: { value: new THREE.Vector2() },    // jaw swing, tongue swing. SHUT closes his mouth
   uSeal: { value: new THREE.Vector3(...SEAL) },
   uTongue: { value: 1 },                    // 1 hangs out as sculpted, 0 lies inside his mouth
+  uDeep: { value: new THREE.Vector2() },    // tall grass around him: the height of its tops, and how deep it is (0 for none)
   uBones: { value: Array.from({ length: B * 2 }, (_, i) => new THREE.Vector4(0, 0, 0, i % 2 ? 0 : 1)) },
 };
 // Only the pass that poses his hair needs these.
 export const FUR = {
   uSway: { value: Array.from({ length: B }, () => new THREE.Vector3()) },
   uSolidA: { value: SOLIDS.map(([, a, , r]) => new THREE.Vector4(...a, r)) }, uSolidB: { value: SOLIDS.map(([, , b]) => new THREE.Vector4(...b, 0)) },
-  uGround: { value: 0 },
+  uGround: { value: 0 }, uTilt: { value: new THREE.Vector2() }, // the ground's height under him, and how it slopes away
   uSettle: { value: 2 }, // how firmly hair that has been stood on end lies down again
   uStill: { value: 1 }, // 1 while he stands as sculpted: his coat already hangs right, so skip the physics
 };
@@ -108,7 +110,8 @@ void skin(inout vec3 p, inout mat3 R, vec4 bone, vec4 w){ mat3 M; vec3 T; blendB
 void skinHead(inout vec3 p, inout mat3 R){ skin(p, R, vec4(${BONE.head}.,0.,0.,0.), vec4(1.,0.,0.,0.)); }
 `;
 export const FUR_GLSL = /* glsl */ `
-uniform vec3 uSway[${B}]; uniform vec4 uSolidA[${S}], uSolidB[${S}]; uniform float uGround, uStill, uSettle;
+uniform vec3 uSway[${B}]; uniform vec4 uSolidA[${S}], uSolidB[${S}]; uniform float uGround, uStill, uSettle; uniform vec2 uTilt;
+float groundAt(vec2 p){ return uGround + dot(p-uDog.xy, uTilt); }
 const vec4 REST_A[${S}] = vec4[${S}](${SOLIDS.map(([, a, , r]) => `vec4(${[...a, r].map(f).join(',')})`).join(',')});
 const vec3 REST_B[${S}] = vec3[${S}](${SOLIDS.map(([, , b]) => v(b)).join(',')});
 float solid(vec3 p, vec4 a, vec3 b, out vec3 dir){ vec3 e=b-a.xyz, q=p-a.xyz; vec3 o=q-e*clamp(dot(q,e)/dot(e,e),0.,1.); float l=length(o)+1e-6; dir=o/l; return l-a.w; }

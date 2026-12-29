@@ -1,0 +1,103 @@
+// The game's sound, played live: wind, birds in the trees around him, his feet and his breath. No recordings: the film's
+// synthesiser (synth.js) writes a set of short takes when the game opens, and these are placed as things happen.
+import { synthesise, openAir, RATE } from './sound.js';
+import { woods, origin } from './terrain.js';
+
+const { min, max, sin, exp, hypot, floor, random, PI } = Math, clamp = (x, a, b) => min(b, max(a, x)), ramp = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+// name: [how many different takes, seconds of each, seconds kept from before its moment, what to ask synth.js for]
+const TAKES = {
+  step: [10, 0.36, 0.016, {}], pound: [10, 0.40, 0.012, {}], brush: [9, 0.62, 0, {}], leap: [3, 0.50, 0.01, {}], land: [3, 0.85, 0.012, {}], sit: [2, 0.95, 0.09, { type: 'settle' }], rise: [2, 0.70, 0, { type: 'rustle', dur: 0.4 }],
+  out: [8, 0.20, 0, {}], in: [8, 0.20, 0, {}],
+  tit: [6, 1.25, 0, { type: 'bird', kind: 0 }], warbler: [7, 2.60, 0, { type: 'bird', kind: 1 }], blackbird: [6, 1.50, 0, { type: 'bird', kind: 2 }], pigeon: [2, 1.45, 0, { type: 'bird', kind: 3 }],
+};
+const HIS = 0.8, BREATH = 1.9;                                     // how loud he is (the film's close shots are about 1.4), and his breath on top of that
+// Seconds between phrases, and loudness at 42 m.
+const BIRDS = [['tit', 3.2, 6, 0.026], ['warbler', 4.5, 8, 0.022], ['blackbird', 7, 12, 0.026], ['pigeon', 15, 24, 0.022]];
+const HEARD = 95, SHY = 9;                                          // metres: how far a bird carries, and how near he can come before it goes
+
+export class Meadow {
+  constructor(ctx, to) {
+    this.ctx = ctx; this.to = to; this.on = false; this.last = {}; this.singing = [];
+    this.birds = BIRDS.map(([name, least, most, gain], i) => ({ name, least, most, gain, next: 1.2 + i * 1.7 + random() * 2, left: 0, perch: null }));
+    const n = RATE * 5, d = (this.noise = ctx.createBuffer(1, n, RATE)).getChannelData(0); for (let i = 0; i < n; i++) d[i] = random() * 2 - 1;
+    this.ready = this.#record().catch((e) => console.warn('Only the wind will be heard:', e));
+  }
+  // Asks for every take in one long strip, then cuts it up.
+  async #record() {
+    const events = [], cuts = []; let t = 0.2;
+    for (const [name, [count, long, lead, what]] of Object.entries(TAKES)) for (let i = 0; i < count; i++) { events.push({ type: name, gain: 1, ...what, t: t + 0.1 }); cuts.push([name, t + 0.1 - lead, long + lead]); t += long + 0.35; }
+    const { dry } = await synthesise({ duration: t + 1, events, track: new Float32Array([1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]), step: 8, takes: true }), takes = {};
+    for (const [name, at, long] of cuts) {
+      const a = floor(at * RATE), n = floor(long * RATE), b = this.ctx.createBuffer(1, n, RATE), d = b.getChannelData(0); d.set(dry[0].subarray(a, a + n));
+      for (let i = 0; i < 90; i++) d[i] *= i / 90; for (let i = 0; i < 400; i++) d[n - 1 - i] *= i / 400;
+      (takes[name] ??= []).push(b);
+    }
+    this.takes = takes;
+  }
+
+  start() {
+    if (this.on) return; this.on = true; const { ctx } = this, now = ctx.currentTime;
+    this.air = openAir(ctx, this.to); const g = this.air.out.gain; g.setValueAtTime(0, now); g.linearRampToValueAtTime(1.7, now + 1.6);
+    // Wind low on either side and thin overhead, as in the film; then leaves when trees are near, air rushing past him, and grass against his legs.
+    this.beds = [[-0.8, 0.45], [0.8, 0.45], [0.1, 0.45], [0.35, 0.6], [0, 0.5], [0, 0.6]].map(([pan, q], i) => {
+      const src = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain(), side = ctx.createStereoPanner(); src.buffer = this.noise; src.loop = true; band.type = 'bandpass'; band.Q.value = q; gain.gain.value = 0; side.pan.value = pan;
+      src.connect(band).connect(gain).connect(side).connect(this.air.out); src.start(now, i * 0.77); return { src, f: band.frequency, g: gain.gain };
+    });
+    this.steered = -1; this.wood = 0; for (const b of this.birds) { b.perch = null; b.next = now + 1 + random() * b.least; }
+  }
+  stop() {
+    if (!this.on) return; this.on = false; const { ctx, air, beds } = this, now = ctx.currentTime, g = air.out.gain;
+    g.cancelScheduledValues(now); g.setTargetAtTime(0, now, 0.05); for (const b of beds) b.src.stop(now + 0.4); this.singing.length = 0;
+    setTimeout(() => air.end.disconnect(), 700);
+  }
+
+  // Which side of the picture a place is on, and how far off. World metres.
+  #bearing(x, z, camera) { const m = camera.matrixWorld.elements, dx = x - origin.x - m[12], dz = z - origin.z - m[14], d = hypot(dx, dz) || 1; return { pan: clamp((dx * m[0] + dz * m[2]) / d, -1, 1) * 0.85, d, behind: dx * m[8] + dz * m[10] > 0 }; }
+  #play(name, { gain, pan = 0, echo = 0, when = 0, rate = 1, dull = 0 }) {
+    const set = this.takes?.[name]; if (!set || gain < 0.004) return null;
+    const { ctx, air } = this, i = this.last[name] = ((this.last[name] ?? 0) + 1 + floor(random() * (set.length - 1))) % set.length;                        // never the same one twice running
+    const src = ctx.createBufferSource(), g = ctx.createGain(), side = ctx.createStereoPanner(); src.buffer = set[i]; src.playbackRate.value = rate; g.gain.value = gain; side.pan.value = pan;
+    let from = src; if (dull) { from = ctx.createBiquadFilter(); from.type = 'lowpass'; from.frequency.value = dull; from.Q.value = 0; src.connect(from); }
+    from.connect(g).connect(side).connect(air.out); if (echo) { const e = ctx.createGain(); e.gain.value = echo / gain; g.connect(e).connect(air.echo); }
+    src.start(ctx.currentTime + when); return side.pan;
+  }
+
+  // Once a frame, after the picture is drawn, with what he has just done (`him.events`) and where the camera is.
+  update({ him, world }, camera) {
+    if (!this.on) return; const now = this.ctx.currentTime, first = him.events[0]?.at ?? 0;
+    for (const e of him.events) this.#his(e, e.at - first, camera);
+    for (const s of this.singing) s.pan.setTargetAtTime(this.#bearing(s.x, s.z, camera).pan, now, 0.05);
+    if (this.singing.length && this.singing[0].until < now) this.singing.shift();
+    if (this.takes) for (const b of this.birds) if (now > b.next) this.#sing(b, him, world, camera, now);
+    if (now - this.steered > 0.05) { this.steered = now; this.#steer(him, now); }
+  }
+  #his(e, when, camera) {
+    const { pan, d } = this.#bearing(e.x, e.z, camera), k = HIS * clamp(2.7 / d, 0.5, 1.3), v = 0.9 + random() * 0.2, o = { pan: clamp(pan * 1.6, -0.5, 0.5), when, rate: 0.94 + random() * 0.12 };
+    if (e.type === 'step') { const hard = ramp(3.2, 4.8, e.speed), g = k * v * e.gain * (1 + 0.15 * hard) * (1 - 0.35 * e.deep); if (hard < 1) this.#play('step', { ...o, gain: g * (1 - hard), echo: g * 0.05 }); if (hard > 0) this.#play('pound', { ...o, gain: g * hard, echo: g * 0.07 });
+      if (e.deep > 0.05) this.#play('brush', { ...o, gain: k * v * e.deep * (0.25 + 0.55 * min(1, e.speed / 5)) * (hard > 0.5 ? 0.75 : 1), echo: 0 }); }
+    else if (TAKES[e.type]) {
+      if (e.deep > 0.05 && (e.type === 'leap' || e.type === 'land')) this.#play('brush', { ...o, gain: k * v * e.deep * 0.8 * e.gain, echo: 0 });
+      const g = k * e.gain * (e.type === 'in' || e.type === 'out' ? BREATH : 1); this.#play(e.type, { ...o, gain: g * v, echo: g * 0.05 }); }
+  }
+  // A bird sings a few phrases from a real tree, then moves to another. If he comes too close it goes quiet and moves.
+  #sing(b, him, world, camera, now) {
+    if (b.perch && (b.left <= 0 || hypot(b.perch.x - him.x, b.perch.z - him.z) > HEARD * 1.3)) b.perch = null;
+    if (b.perch && hypot(b.perch.x - him.x, b.perch.z - him.z) < SHY) { b.perch = null; b.next = now + 2 + random() * 3; return; }
+    if (!b.perch) {
+      const near = []; world.trees.around(him.x, him.z, HEARD, (c) => { for (const t of c.trees) { const d = hypot(t.x - him.x, t.z - him.z); if (t.kind < 4 && d > SHY * 1.6 && d < HEARD) near.push(t); } });
+      const a = random() * PI * 2; b.left = 2 + floor(random() * 4);
+      b.perch = near.length ? near[floor(random() * near.length)] : { x: him.x + sin(a) * HEARD, z: him.z + Math.cos(a) * HEARD };                          // no tree in earshot: somewhere far off
+    }
+    const { x, z } = b.perch, { pan, d, behind } = this.#bearing(x, z, camera), far = clamp(42 / d, 0.45, 2) * (behind ? 0.8 : 1), pans = this.#play(b.name, { gain: b.gain * 1.3 * far, echo: b.gain * 1.8 * Math.sqrt(far), pan, rate: 0.96 + random() * 0.08, dull: clamp(16000 * exp(-d / 90), 3500, 14000) * (behind ? 0.75 : 1) });
+    if (pans) { this.singing.push({ pan: pans, x, z, until: now + 3 }); this.singing.sort((p, q) => p.until - q.until); }
+    b.left--; b.next = now + b.least + random() * (b.most - b.least);
+  }
+  #steer(him, t) {
+    const fast = clamp(Math.abs(him.v) / 7.2, 0, 1), set = (i, gain, f) => { const b = this.beds[i]; b.g.setTargetAtTime(gain, t, 0.07); b.f.setTargetAtTime(f, t, 0.07); };
+    const gust = (pan, f) => max(0.12, 0.55 + 0.3 * sin(t * 0.42 + pan * 3) + 0.2 * sin(t * 1.13 + f));                // the film's breeze
+    [[-0.8, 320, 0.085], [0.8, 390, 0.085], [0.1, 2600, 0.013]].forEach(([pan, f, gain], i) => { const k = gust(pan, f); set(i, gain * 1.3 * k, f * (0.8 + 0.4 * k)); });
+    this.wood += (woods(him.x, him.z) - this.wood) * 0.06; const g = gust(0.4, 5); set(3, this.wood * 0.030 * g * g * 1.6, 3300 + 1200 * g);
+    const rush = fast * fast; set(4, 0.075 * rush * (0.8 + 0.2 * sin(t * 5.1)), 420 + 420 * fast);
+    set(5, 0.020 * fast * (him.air ? 0.15 : 1) + 0.050 * him.deep * min(1, fast * 1.5) * (him.air ? 0.6 : 1) + 0.012 * him.deep * g * g, 2600 + 1500 * fast);        // long stems hiss as he goes through, even in mid-jump, and a little in the wind
+  }
+}

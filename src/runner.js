@@ -1,0 +1,254 @@
+// The dog, live. Where actor.js plays out a planned performance, this answers the keys sixty times a second: how fast he goes,
+// which gait that calls for, where each foot comes down, and what his body does about it. Same bones, solver and springs.
+// Places are world metres in ordinary JavaScript numbers; show() takes the drawing origin off, so he can run as far as he likes.
+import * as THREE from 'three';
+import { BONES, BONE, LEG_NAMES } from './skeleton.js';
+import { headToWorld } from './anatomy.js';
+import { Pose, RIG, FUR, SHUT } from './rig.js';
+import { POSTURES, CONTROLS, solveBody, pawState } from './body.js';
+import { Spring, Coat, trotness, strideLength, duty, landing } from './actor.js';
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils, TAU = Math.PI * 2;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const ss = (a, b, x) => smoothstep(x, a, b), wrap = (a) => a - TAU * Math.round(a / TAU), frac = (x) => x - Math.floor(x);
+const soft = (x) => x * x * x * (x * (x * 6 - 15) + 10), toward = (x, to, up, down = up) => x + clamp(to - x, -down, up);
+export const DT = 1 / 60;
+
+// ---- how fast ----------------------------------------------------------------
+// Metres per second. Hold forward and he walks; keep holding and he trots, then runs.
+export const PACE = { walk: 1.05, trot: 2.6, run: 7.2, back: -0.55 };
+const TROT_AFTER = 1.3, RUN_AFTER = 3.1;                                     // seconds of holding forward
+const GRAVITY = 10.5;
+const paceFor = (held) => (held < TROT_AFTER ? PACE.walk : held < RUN_AFTER ? PACE.trot : PACE.run);
+const heldFor = (v) => (v > 3.2 ? RUN_AFTER : v > 1.5 ? TROT_AFTER : 0);      // let go and press again, and he picks up from the gait he is in
+
+// ---- gaits ---------------------------------------------------------------------
+// The walk and trot are the film's. Above about 3.5 m/s they give way to a gallop: hind feet, a long reach, front feet, then everything gathered.
+const runness = (v) => ss(3.3, 4.6, v);
+const stride = (v) => lerp(strideLength(v), 0.55 + 0.245 * v, runness(v));
+const share = (v) => lerp(duty(v), lerp(0.36, 0.25, ss(4, 7, v)), runness(v));
+const RUN_LAND = [0.48, 0.61, 0, 0.13];                                       // FL FR HL HR, as shares of a stride
+function footfalls(v, out) { const w = landing(v), r = runness(v); LEG_NAMES.forEach((n, i) => { out[i] = lerp(w[n], RUN_LAND[i], r); }); return out; }
+
+const S = POSTURES.stand, carry = (o) => ({ ...S, ...o });
+const CARRIAGE = [S, carry({ np: 0.24, hdp: 0.08, tl: 0.75, tc: 0.1 }), carry({ np: 0.16, hdp: 0.02, tl: 1.25, tc: 0.15, cy: 0.432, hy: 0.424 }), carry({ np: 0.50, hdp: 0.06, nl: 1.03, tl: 1.30, tc: -0.05, cy: 0.412, hy: 0.408, cz: 0.055 })];
+
+// In the air: [share of the jump, z from where the paw stands, height, curl, pitch], for front and hind feet.
+const LEAP = [
+  [[0, 0, 0, 0, 0.4], [0.2, 0.05, 0.15, 1.0, 0.5], [0.48, 0.14, 0.18, 0.95, 0.25], [0.78, 0.19, 0.07, 0.3, -0.05], [1, 0.16, 0, 0, -0.1]],
+  [[0, -0.16, 0, 0, 0.7], [0.2, -0.27, 0.05, 0.15, 0.85], [0.5, -0.17, 0.14, 0.75, 0.6], [0.8, 0.06, 0.13, 0.7, 0.2], [1, 0.13, 0.05, 0.2, 0]],
+];
+function along(keys, u, k) {
+  let i = 0; while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+  const a = keys[i], b = keys[i + 1], o = keys[i - 1] ?? a, n = keys[i + 2] ?? b, d = b[0] - a[0], x = clamp((u - a[0]) / d, 0, 1), x2 = x * x, x3 = x2 * x;
+  const ma = ((b[k] - o[k]) / (b[0] - o[0])) * d, mb = ((n[k] - a[k]) / (n[0] - a[0])) * d;
+  return a[k] * (2 * x3 - 3 * x2 + 1) + ma * (x3 - 2 * x2 + x) + b[k] * (3 * x2 - 2 * x3) + mb * (x3 - x2);
+}
+
+const HEAD_AIM = V(...headToWorld([0, 0.01, 0.06]));
+const EXTRA = ['x', 'y', 'z', 'heading', 'ground', 'tiltX', 'tiltZ', 'speed', 'high', 'jaw', 'swing', 'tongue', 'lid', 'earL', 'earR', 'aimL', 'aimR', 'gazeX', 'gazeY', 'breath', 'seat', 'bend'];
+const AT = Object.fromEntries(EXTRA.map((k, i) => [k, BONES.length * 10 + i])), SIZE = BONES.length * 10 + EXTRA.length;
+
+export class Runner {
+  // ground(x, z) is the height of the land; block(x, z, r) says what he has walked into, or null; deep(x, z) how tall the grass is, 0 to 1.
+  constructor({ ground, slope, block = () => null, deep = () => 0 }) { this.deepAt = deep; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(SIZE); this.was = new Float64Array(SIZE); this.place(0, 0, 0); }
+  place(x, z, heading) {
+    Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, deep: this.deepAt(x, z), Y: this.ground(x, z) });
+    this.prints = []; this.falls = footfalls(0, []); this.order = []; this.paws = LEG_NAMES.map(() => pawState()); this.events = [];
+    this.smooth = new Spring(2.6, 1, CONTROLS.length); CONTROLS.forEach((k, i) => { this.smooth.x[i] = S[k]; });
+    this.head = new Spring(1.4, 0.92, 2); this.tail = new Spring(1.9, 0.42, 2); this.push = new Spring(2.6, 1); this.dip = new Spring(2.7, 0.5, 2); this.coat = new Coat();
+    this.clocks = { breath: 0, pant: 0, wag: 0, blink: 2, blinkAt: -9, look: 1.5 }; this.look = { yaw: 0, pitch: 0, eye: false };
+    this.legs = LEG_NAMES.map((_, i) => { const r = this.#rest(i, 0, 0, 0), L = { down: true, pos: this.#world(r.x, r.z, V()), yaw: heading, x: r.x, z: r.z, u: 0, T: 0, dur: 0, fx: 0, fz: 0, y0: 0, curl0: 0, pitch0: 0, turn0: 0, lift: 0 }; this.#print(L); return L; });
+    for (let i = 0; i < 60; i++) this.step({}); this.was.set(this.now); this.events.length = 0;
+  }
+  // Something that can be heard, where and when it happened. See meadow.js.
+  #say(type, gain = 1, p = this) { this.events.push({ type, gain, x: p.x, z: p.z, speed: Math.abs(this.v), deep: this.deep, at: this.t }); }
+  // From his own frame (x to his left, z ahead) to the world, on the ground, and back.
+  #world(x, z, out) { const c = Math.cos(this.heading), n = Math.sin(this.heading); out.set(this.x + c * x + n * z, 0, this.z - n * x + c * z); out.y = this.ground(out.x, out.z); return out; }
+  #own(p) { const c = Math.cos(this.heading), n = Math.sin(this.heading), dx = p.x - this.x, dz = p.z - this.z; return { x: c * dx - n * dz, z: n * dx + c * dz }; }
+  #print(L) { this.prints.push(L.print = { x: L.pos.x, z: L.pos.z, yaw: L.yaw, at: this.t, left: null }); }
+  // Where a foot should come down: `stance` seconds later he will have passed over it, turning as he goes.
+  #rest(i, v, spin, stance, pace = Math.abs(v)) {
+    const front = i < 2, s = i % 2 ? -1 : 1, w = clamp(pace / 2, 0, 1), r = runness(pace), sit = this.seat ? soft(this.seat) : 0, P = POSTURES.sit;
+    const k = front ? 'f' : 'b', at = (c) => lerp(S[k + c], P[k + c], sit);
+    const bx = s * lerp(at('x'), lerp(front ? 0.052 : 0.058, front ? 0.050 : 0.074, r), w), bz = at('z') + s * at('s') * (1 - w) + lerp((front ? -0.035 : 0.015) * w, front ? -0.105 : 0.085, r);
+    const a = spin * stance / 2, c = Math.cos(a), n = Math.sin(a), PIVOT = -0.09;                              // he turns about his middle
+    return { x: c * bx + n * (bz - PIVOT), z: PIVOT - n * bx + c * (bz - PIVOT) + v * stance / 2 };
+  }
+  #lift(i, T, lift) {
+    const L = this.legs[i], r = this.#own(L.pos), P = this.paws[i]; Object.assign(L, { down: false, u: 0, T, dur: T, fx: r.x, fz: r.z, y0: Math.max(0, L.pos.y - this.ground(L.pos.x, L.pos.z)), curl0: P.curl, pitch0: P.pitch, turn0: wrap(L.yaw - this.heading), lift: lift * (1 + 0.45 * this.deep) });
+    if (L.print) { L.print.left = this.t; L.print = null; }
+  }
+  #plant(i) { const L = this.legs[i]; L.down = true; L.pos.y = this.ground(L.pos.x, L.pos.z); this.#print(L); }
+
+  // input: forward and turn (-1 to 1, left is positive), back, jump (true on the press), eye (where the camera is).
+  step({ forward = 0, turn = 0, back = false, jump = false, eye = null }) {
+    const dt = DT; this.t += dt; this.was.set(this.now);
+    // ---- what is asked of him ----------------------------------------------------
+    const asked = forward > 0 || back || turn !== 0 || jump; this.idle = asked ? 0 : this.idle + dt;
+    const sat = this.seat; this.seat = clamp(sat + (this.idle > 9 && !this.going ? dt / 1.0 : -dt / 0.42), 0, 1);
+    if (sat < 0.8 && this.seat >= 0.8) this.#say('sit', 0.55); if (sat === 1 && this.seat < 1) this.#say('rise', 0.7);
+    const free = this.seat < 0.4; let want = 0;
+    if (forward > 0 && free) { this.held += dt; want = paceFor(this.held) * lerp(0.6, 1, forward); }
+    else { this.held = Math.min(this.held, heldFor(this.v)); if (back && this.v < 0.15) want = PACE.back; }
+    // Tall grass slows him, makes him pick his feet up and carry his head clear of it.
+    this.deep += (this.deepAt(this.x + Math.sin(this.heading) * 0.3, this.z + Math.cos(this.heading) * 0.3) - this.deep) * (1 - Math.exp(-dt * 4)); const D_ = this.deep; if (want > 0) want *= 1 - 0.15 * D_ * clamp(want / 4, 0.3, 1);
+    const before = this.v, sp = Math.abs(this.v);
+    if (!this.air) this.v = toward(this.v, want, (this.v < 1.2 ? 2.6 : this.v < 2.7 ? 1.9 : 2.8) * dt, (back ? 7 : lerp(2.4, 4.6, clamp(sp / 7, 0, 1))) * dt);
+    const v = this.v, speed = Math.abs(v), k = trotness(speed), r = runness(speed);
+    const pivoting = turn !== 0 && speed < 0.2 && !want && free;
+    const spin = (free ? turn : 0) * (pivoting ? 2.1 : lerp(2.1, 1.35, clamp(speed / 7, 0, 1))) * (v < -0.1 ? -0.6 : 1) * (this.air ? 0.35 : 1);
+    this.spin += (spin - this.spin) * (1 - Math.exp(-dt * 8)); this.turning += (turn - this.turning) * (1 - Math.exp(-dt * 6));
+    // Turn about his middle rather than his chest, then go.
+    const mid = -0.09, h0 = this.heading; this.heading += this.spin * dt;
+    this.x += (Math.sin(h0) - Math.sin(this.heading)) * mid + Math.sin(this.heading) * v * dt; this.z += (Math.cos(h0) - Math.cos(this.heading)) * mid + Math.cos(this.heading) * v * dt;
+    for (const reach of [0.42, -0.1]) {                                       // nose, then body
+      const sx = Math.sin(this.heading), sz = Math.cos(this.heading), hit = this.block(this.x + sx * reach, this.z + sz * reach, reach > 0 ? 0.10 : 0.17); if (!hit) continue;
+      const head = -(sx * hit.x + sz * hit.z) * Math.sign(v || 1), give = Math.min(hit.gap, 0.05 + speed * dt); this.x += hit.x * give; this.z += hit.z * give;
+      if (head > 0.2) { this.v *= 1 - Math.min(1, head * head * dt * 14); this.held = Math.min(this.held, heldFor(this.v)); }
+    }
+
+    // ---- jumping --------------------------------------------------------------------
+    if (jump) this.wish = 0.14; else this.wish -= dt;                         // a press just before he lands still counts
+    if (this.wish > 0 && !this.air && !this.crouch && free) { this.wish = 0; this.crouch = speed > 1.5 ? 0.085 : 0.15; }
+    if (this.crouch > 0 && (this.crouch -= dt) <= 0) {
+      this.crouch = 0; const high = lerp(0.42, 0.74, clamp(speed / 7, 0, 1)); this.air = { t: 0, vy: Math.sqrt(2 * GRAVITY * high) }; this.#say('leap', lerp(0.6, 1, clamp(speed / 6, 0, 1)));
+      this.legs.forEach((L) => { const o = this.#own(L.pos); L.fx = o.x; L.fz = o.z; L.y0 = Math.max(0, L.pos.y - this.Y); L.down = false; if (L.print) { L.print.left = this.t; L.print = null; } });
+    }
+    let leap = 0, landed = 0;
+    const under = this.ground(this.x, this.z);
+    if (this.air) {
+      const A = this.air; A.t += dt; A.vy -= GRAVITY * dt; this.Y += A.vy * dt;
+      const left = (A.vy + Math.sqrt(Math.max(0, A.vy * A.vy + 2 * GRAVITY * Math.max(0, this.Y - under)))) / GRAVITY; leap = clamp(A.t / (A.t + left), 0, 1);
+      if (this.Y <= under && A.vy < 0) { landed = -A.vy; this.air = null; this.Y = under; this.#say('land', clamp(landed / 3.9, 0.4, 1.1)); }
+    } else this.Y = under;
+    this.squat = toward(this.squat, this.crouch ? 1 : 0, dt / 0.09, dt / 0.12); this.airy = toward(this.airy, this.air ? 1 : 0, dt / 0.09, dt / 0.12);
+
+    // ---- feet ---------------------------------------------------------------------------
+    const moving = want !== 0 || speed > 0.07; if (moving && !this.going) this.phase = v < 0 || want < 0 ? 0.6 : 0.10; this.going = moving;
+    const rate = Math.max(speed, 0.30) / stride(speed), stance = share(speed), falls = this.falls; if (this.going && !this.air) this.phase += rate * dt;
+    // From one gait to the next the order of his feet shifts over a stride or two, never so fast that a planted foot is left behind.
+    footfalls(speed, this.order).forEach((to, i) => { falls[i] = this.air || !this.going ? to : toward(falls[i], to, 0.22 * rate * dt, 0.9 * rate * dt); });
+    if (landed) {
+      this.phase = Math.floor(this.phase) + 1 + falls[0]; this.dip.v[0] -= landed * 0.62; this.dip.v[1] -= landed * 0.40;        // forefeet first
+      this.legs.forEach((L, i) => { const o = this.#own(L.pos); L.fx = o.x; L.fz = o.z; if (i === 0 || (i === 1 && !(r > 0.5))) this.#plant(i); else this.#lift(i, i < 2 ? 0.05 : 0.10, 0.02); });
+    }
+    if (this.air) this.legs.forEach((L, i) => this.#fly(L, i, leap)); else this.#tread(rate, stance, falls, pivoting, landed);
+
+    // ---- body -------------------------------------------------------------------------------
+    const c = {}, w = clamp(speed / 0.5, 0, 1), sit = soft(this.seat);
+    CONTROLS.forEach((n, i) => { const [a, b, d, e] = CARRIAGE; c[n] = this.smooth.step(i, lerp(lerp(lerp(lerp(a[n], b[n], w), d[n], k), e[n], r), POSTURES.sit[n], sit), dt); });
+    const g = w * (1 - this.airy) * (v < 0 ? 0.6 : 1), ph = this.phase * TAU, low = duty(speed) / 2 * TAU, beat = (at) => Math.cos(ph - at * TAU), mix = (a, b, d) => g * lerp(lerp(a, b, k), d, r);
+    const hipsUp = mix(0.0055 * Math.cos(2 * (ph - 0.32 * TAU)), -0.0125 * Math.cos(2 * (ph - low) - 0.35), 0.030 * beat(0.70));
+    c.cy += mix(0.0055 * Math.cos(2 * (ph - 0.07 * TAU)), -0.0135 * Math.cos(2 * (ph - low)), 0.032 * beat(0.14)); c.hy += hipsUp;
+    c.pw += mix(0.075, 0.045, 0) * Math.cos(ph - low + Math.PI) + g * r * 0.03 * beat(0.1); c.cw += -mix(0.05, 0.035, 0) * Math.cos(ph - low + Math.PI + lerp(0.6, 0, k)) + g * r * 0.03 * beat(0.6);
+    c.pr += mix(0.055, 0.025, 0.03) * Math.sin(ph - 0.1 * TAU); c.cr += -mix(0.04, 0.02, 0.02) * Math.sin(ph - 0.1 * TAU);
+    c.hx += mix(0.010, 0.004, 0) * Math.sin(ph); c.cx += -mix(0.007, 0.003, 0) * Math.sin(ph);
+    c.np += mix(0.045 * Math.cos(2 * (ph - 0.07 * TAU) + 0.6), 0.03 * Math.cos(2 * (ph - low) - 0.8), 0.075 * beat(0.60)); c.cp += mix(0, 0.016 * Math.cos(2 * (ph - low) + 0.9), 0.10 * beat(0.93));
+    // At a run his back does much of the work: it rounds as his feet gather under him, and opens out as they reach.
+    const fold = g * r * beat(0.93); c.arch += 0.030 * fold; c.len -= 0.040 * fold; c.pp -= 0.24 * fold; c.cz += 0.012 * fold;
+    c.np -= D_ * lerp(0.10 * w, 0.30, r); c.hdp += D_ * lerp(0.03 * w, 0.12, r); c.cy += D_ * g * (0.004 + r * 0.014 * beat(0.14)); c.hy += D_ * g * (0.003 + r * 0.013 * beat(0.70));
+    // Bend round corners, lean in, and tip with acceleration.
+    const bend = clamp(speed > 0.3 ? this.spin / speed : this.spin * 0.9, -2.2, 2.2) * (pivoting ? 0.8 : w) * (v < 0 ? -1 : 1), lean = clamp((v * this.spin) / 9.8, -0.30, 0.30) * 0.8;
+    c.cw += bend * 0.10; c.pw -= bend * 0.09; c.cr -= lean; c.pr -= lean; c.nw += bend * 0.16 + this.turning * 0.14; c.hdw += bend * 0.20 + this.turning * 0.24;
+    const shove = this.push.step(0, clamp((v - before) / dt, -5, 5), dt); c.cz += shove * 0.006; c.cy -= Math.max(-shove, 0) * 0.005; c.hy -= Math.max(shove, 0) * 0.005;
+    // Gathering to jump, stretched out in the air, and folding as he lands.
+    const q = soft(this.squat); c.cy -= 0.035 * q; c.hy -= 0.075 * q; c.arch += 0.015 * q; c.np -= 0.15 * q;
+    if (this.airy) { const e = this.airy, up = this.air ? along([[0, 0.055], [0.3, 0.045], [0.62, -0.015], [1, -0.065]], leap, 1) : -0.03; c.cy += e * (up + 0.015); c.hy += e * (0.02 - up); c.np += e * (0.1 - up); c.hdp += e * 0.05; c.tl += e * 0.35 * (this.air ? lerp(-0.5, 1, leap) : 0); c.arch += e * 0.016 * Math.sin(Math.PI * leap); }
+    const d0 = this.dip.step(0, 0, dt), d1 = this.dip.step(1, 0, dt); c.cy += Math.max(d0, -0.12); c.hy += Math.max(d1, -0.10); c.np -= d0 * 1.6;
+    // The land under each end of him.
+    const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.slope(this.x + sx * mid, this.z + sz * mid);
+    c.cy += (this.ground(this.x + sx * 0.10, this.z + sz * 0.10) - under) * held; c.hy += (this.ground(this.x - sx * 0.27, this.z - sz * 0.27) - under) * held;
+    const side = (tilt.x * sz - tilt.z * sx) * held; c.cr += side * 0.3; c.pr += side * 0.35;
+
+    // ---- breath, face and attention -----------------------------------------------------------
+    const K = this.clocks; this.heat = clamp(this.heat + dt * (r > 0.5 ? 1 / 9 : k > 0.5 ? 1 / 45 : -1 / 14), 0, 1);
+    const hot = Math.max(this.heat, r * 0.55); this.open = toward(this.open, hot > 0.22 ? 1 : 0, dt * 2.4); const panting = ss(0.15, 0.7, this.heat) * (1 - 0.6 * r);
+    // At a run each breath is squeezed out as his feet gather under him, so his panting falls into step with his stride. He holds it in the air.
+    const puff = K.pant; K.breath += lerp(0.3, 0.7, this.heat) * dt; K.pant += (3.1 + (this.air ? 0 : r) * 1.4 * Math.sin(TAU * (this.phase - 0.82 - K.pant))) * dt;
+    const half = Math.floor(K.pant * 2 + 0.5); if (!this.air && half > Math.floor(puff * 2 + 0.5)) { const blow = lerp(panting, ss(0.03, 0.4, this.heat), r); if (blow > 0.04) this.#say(half % 2 ? 'in' : 'out', blow, { x: this.x + Math.sin(this.heading) * 0.35, z: this.z + Math.cos(this.heading) * 0.35 }); }
+    const breath = Math.sin(K.breath * TAU), pant = Math.sin(K.pant * TAU) * panting;
+    c.np += breath * 0.007 + pant * 0.004; c.hdp += breath * 0.004; c.cy += breath * 0.0012;
+    if (!this.going && !pivoting && (K.look -= dt) < 0) { const luck = Math.random(); K.look = 1.2 + Math.random() * 2.6; this.look = luck < 0.4 ? { yaw: 0, pitch: 0, eye: true } : luck < 0.65 ? { yaw: 0, pitch: 0 } : { yaw: (Math.random() - 0.5) * 1.8, pitch: (Math.random() - 0.6) * 0.3 }; }
+    let yaw = this.look.yaw, pitch = this.look.pitch; const from = this.pose.point(BONE.head, HEAD_AIM, V());
+    if (this.look.eye && eye) { yaw = wrap(Math.atan2(eye.x - from.x, eye.z - from.z) - this.heading); pitch = -Math.atan2(eye.y - from.y, Math.hypot(eye.x - from.x, eye.z - from.z)) * 0.8; }
+    const calm = 1 - clamp(w + (pivoting ? 1 : 0), 0, 1); yaw = clamp(yaw, -1.25, 1.25); pitch = clamp(pitch, -0.5, 0.5);
+    this.head.w = lerp(1.1, 2.4, w) * TAU; const hw = this.head.step(0, c.hdw + yaw * calm, dt), hp = this.head.step(1, c.hdp + pitch * calm, dt), off = hw - c.hdw;
+    c.nw += off * 0.52; c.cw += off * 0.06; c.np += (hp - c.hdp) * 0.30; c.hdw = hw; c.hdp = hp; c.hdr -= off * 0.06;
+    // Tail: carried, wagged, and dragged about by the body.
+    this.wagging = toward(this.wagging, this.going ? 0.12 : this.look.eye || this.seat > 0.5 ? 1 : 0.25, dt * 1.2); K.wag += lerp(2.1, 2.9, this.wagging) * dt;
+    const drag = this.tail.step(0, clamp(-this.spin * 0.14, -0.5, 0.5), dt), bob = this.tail.step(1, clamp(hipsUp * -7 - (this.air ? this.air.vy * 0.05 : 0), -0.3, 0.3), dt), wag = this.wagging;
+    this.pose.tailWave = [0, 1, 2, 3, 4].map((i) => [0.20, 0.24, 0.26, 0.24, 0.20][i] * wag * Math.sin(K.wag * TAU - i * 0.55) + drag * [0.2, 0.25, 0.3, 0.3, 0.3][i] + w * 0.03 * Math.sin(ph - i * 0.5) + 0.012 * Math.sin(this.t * 0.9 + i));
+    c.tl += bob; c.pw += wag * 0.075 * Math.sin(K.wag * TAU + 0.7) * (1 - w); c.hx += wag * 0.006 * Math.sin(K.wag * TAU + 0.7) * (1 - w);
+
+    solveBody(c, { x: this.x, y: this.Y, z: this.z, heading: this.heading }, this.paws, this.pose);
+    const perk = 0.08 * (1 - w) + 0.05 * k * (1 - r), aim = lerp(0.2 * (1 - w), -0.75, r); this.coat.step(this.pose, this.heading, [perk, perk], [aim, aim], dt);
+    if ((K.blink -= dt) < 0) { K.blinkAt = this.t; K.blink = 1.6 + Math.random() * 3.2; }
+    const b = (this.t - K.blinkAt) / 0.15, lid = b > 0 && b < 1.4 ? (b < 0.4 ? ss(0, 0.4, b) : 1 - ss(0.5, 1.4, b)) : 0;
+
+    // ---- remember this moment ---------------------------------------------------------------------
+    const D = this.now; for (let i = 0; i < BONES.length; i++) { const P = this.pose.pos[i], Q = this.pose.rot[i], o = i * 10; D[o] = P.x; D[o + 1] = P.y; D[o + 2] = P.z; D[o + 3] = Q.x; D[o + 4] = Q.y; D[o + 5] = Q.z; D[o + 6] = Q.w; for (let j = 0; j < 3; j++) D[o + 7 + j] = this.coat.sway[i * 3 + j]; }
+    const open = soft(this.open), e = this.coat.ears, now = { x: this.x, y: this.Y, z: this.z, heading: this.heading, ground: under, tiltX: tilt.x, tiltZ: tilt.z, speed: v, high: this.Y - under,
+      jaw: lerp(SHUT, 0, open) + pant * 0.03, swing: pant * -0.05, tongue: ss(0.3, 1, open), lid: Math.max(lid, 0.12 * r), earL: e[0], earR: e[1], aimL: e[2], aimR: e[3],
+      gazeX: clamp((c.hdw - hw + yaw * calm + (c.hdw + yaw * calm - hw)) * 0.5 + this.turning * 0.12, -0.34, 0.34) / 0.7, gazeY: 0, breath: breath * 0.026 + pant * 0.012, seat: this.seat, bend: this.turning };
+    for (const n of EXTRA) D[AT[n]] = now[n];
+    this.strain = this.pose.strain;
+    if (this.prints.length > 240 || this.t - (this.prints[0]?.left ?? this.t) > 18) this.prints.shift();
+  }
+
+  // Feet on the ground, each either planted or swinging to its next place.
+  #tread(rate, stance, falls, pivoting, landed) {
+    const dt = DT, v = this.v, speed = Math.abs(v), k = trotness(speed), r = runness(speed), longest = lerp(0.36, 0.30, k), stood = stance / rate;
+    const start = [];
+    if (!this.going) {                                                        // standing: square up, or shuffle round, one diagonal pair at a time
+      const off = this.legs.map((L, i) => { const g = this.#rest(i, 0, this.spin, 0.2), o = this.#own(L.pos); return L.down ? Math.hypot(g.x - o.x, g.z - o.z) : -1; });
+      for (const i of [0, 1, 2, 3].sort((a, b) => off[b] - off[a])) if (off[i] > (pivoting ? 0.05 : 0.024) && this.legs.every((L, j) => L.down || j === 3 - i || j === i) && start.every((j) => j === 3 - i)) start.push(i);
+    }
+    this.legs.forEach((L, i) => {
+      const P = this.paws[i], p = frac(this.phase - falls[i]), left = (1 - p) / rate; let wait = 1;
+      if (this.going) {
+        const lag = L.down && v > 0.2 ? this.#rest(i, 0, 0, 0, speed).z - this.#own(L.pos).z - speed * stood * 0.62 - 0.05 : 0;
+        if (lag > 0) this.#lift(i, Math.max(0.13, Math.min(left, 0.2)), lerp(0.05, 0.10, r));               // left too far behind: catch up
+        else if (L.down) { if (p >= stance && left <= longest && left > 0.05) this.#lift(i, left, lerp(lerp(0.042, 0.085, clamp(speed / 2, 0, 1)), i < 2 ? 0.115 : 0.10, r)); else wait = Math.max(0, stance - p) / rate + Math.max(0, (1 - Math.max(p, stance)) / rate - longest); }
+        else if (!landed) L.T = p >= stance ? left : Math.min(L.T - dt, 0.10);
+      } else if (L.down) { if (start.includes(i)) this.#lift(i, pivoting ? 0.17 : 0.21, 0.035); } else if (!landed) L.T = Math.min(L.T - dt, 0.22);
+      const quick = clamp(speed / 1.5, 0, 1), heel = lerp(0.2, 0.42, quick);
+      if (L.down) {
+        const late = lerp(0.08, 0.13, quick) * lerp(1, 0.45, r); P.pos.copy(L.pos); P.yaw = L.yaw; P.curl = 0; P.down = 1; P.pitch = this.going ? heel * ss(late, 0, wait) : 0; if (landed) P.pitch = 0;
+        return;
+      }
+      L.u += (1 - L.u) * Math.min(1, dt / Math.max(L.T, 1e-4)); const u = L.T <= dt * 0.5 ? 1 : L.u;
+      const to = this.going ? this.#rest(i, v, this.spin, stood) : this.#rest(i, 0, this.spin, 0.2), m = -v * L.dur * lerp(0.2, 0.34, r), u2 = u * u, u3 = u2 * u, ease = soft(u);
+      // In his own frame the foot leaves and arrives already moving backwards, so it meets the ground without a scuff.
+      L.x = lerp(L.fx, to.x, ease); L.z = L.fz * (2 * u3 - 3 * u2 + 1) + m * (u3 - 2 * u2 + u) + to.z * (3 * u2 - 2 * u3) + m * (u3 - u2);
+      this.#world(L.x, L.z, L.pos); L.yaw = this.heading + L.turn0 * (1 - ease);
+      if (u >= 1) { this.#plant(i); this.#say('step', speed < 0.4 ? 0.22 : lerp(lerp(0.35, 0.6, clamp(speed / 2, 0, 1)), 1, r), L.pos); P.pos.copy(L.pos); P.yaw = L.yaw; P.curl = P.pitch = 0; P.down = 1; return; }
+      const f = clamp(L.lift / 0.06, 0, 1.3) * clamp(Math.hypot(to.x - L.fx, to.z - L.fz) / 0.1, 0.4, 1), arc = Math.sin(Math.PI * Math.pow(u, 0.78)) ** 1.25;
+      L.pos.y += L.lift * arc + L.y0 * (1 - ease); P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
+      P.pitch = Math.max(L.pitch0 * (1 - ss(0, 0.25, u)), 0) + f * 0.75 * Math.sin(Math.PI * clamp(u / 0.72, 0, 1)) - 0.16 * f * ss(0.6, 0.86, u) * (1 - ss(0.93, 1, u));
+      P.curl = L.curl0 * (1 - ss(0, 0.3, u)) + f * lerp(0.68, i < 2 ? 0.85 : 0.55, r) * Math.sin(Math.PI * clamp(u / 0.85, 0, 1)) ** 1.3;
+    });
+  }
+  // Feet in the air during a jump.
+  #fly(L, i, u) {
+    const front = i < 2, keys = LEAP[front ? 0 : 1], P = this.paws[i], t = this.air.t, e = 1 - ss(0, front ? 0.10 : 0.16, t), s = i % 2 ? -1 : 1, lag = s * (front ? 0.02 : -0.02);
+    const z = (front ? S.fz : S.bz) + along(keys, u, 1) + lag, x = s * (front ? 0.062 : 0.072);
+    L.x = lerp(x, L.fx, e); L.z = lerp(z, Math.max(L.fz - this.v * t * 0.5, -0.62), e); this.#world(L.x, L.z, L.pos); const land = L.pos.y;
+    L.pos.y = Math.max(land, this.Y + lerp(along(keys, u, 2), L.y0, e)); L.yaw = this.heading; P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
+    P.curl = lerp(along(keys, u, 3), P.curl, e * 0.8); P.pitch = lerp(along(keys, u, 4), P.pitch, e * 0.8);
+  }
+
+  // ---- drawing ----------------------------------------------------------------------------
+  // Puts him into the live rig, `u` of the way from the last step to this one, with `origin` taken off. Returns where he is, in world metres.
+  show(u, pose, origin, out = this.shown ??= {}) {
+    const A = this.was, B = this.now, mix = (k) => A[k] + (B[k] - A[k]) * u;
+    for (let n = 0; n < BONES.length; n++) {
+      const o = n * 10, s = A[o + 3] * B[o + 3] + A[o + 4] * B[o + 4] + A[o + 5] * B[o + 5] + A[o + 6] * B[o + 6] < 0 ? -1 : 1, w = (j) => A[o + j] * (1 - u) + B[o + j] * u * s;
+      pose.pos[n].set(mix(o) - origin.x, mix(o + 1), mix(o + 2) - origin.z); pose.rot[n].set(w(3), w(4), w(5), w(6)).normalize(); FUR.uSway.value[n].set(mix(o + 7), mix(o + 8), mix(o + 9));
+    }
+    for (const n of EXTRA) out[n] = mix(AT[n]);
+    RIG.uHeadRot.value.set(0, 0, 0); RIG.uWag.value.set(0, 0); RIG.uPant.value.set(out.jaw, out.swing); RIG.uTongue.value = out.tongue; RIG.uBlink.value = out.lid;
+    RIG.uEar.value.set(out.earL, out.earR); RIG.uEarAim.value.set(out.aimL, out.aimR); RIG.uGaze.value.set(out.gazeX, out.gazeY); RIG.uBreath.value = out.breath;
+    return out;
+  }
+}
