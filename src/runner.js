@@ -53,7 +53,7 @@ export class Runner {
   // ground(x, z) is the height of the land; block(x, z, r) says what he has walked into, or null; deep(x, z) how tall the grass is, 0 to 1.
   constructor({ ground, slope, block = () => null, deep = () => 0 }) { this.deepAt = deep; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(SIZE); this.was = new Float64Array(SIZE); this.place(0, 0, 0); }
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, deep: this.deepAt(x, z), Y: this.ground(x, z) });
+    Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z) });
     this.prints = []; this.falls = footfalls(0, []); this.order = []; this.paws = LEG_NAMES.map(() => pawState()); this.events = [];
     this.smooth = new Spring(2.6, 1, CONTROLS.length); CONTROLS.forEach((k, i) => { this.smooth.x[i] = S[k]; });
     this.head = new Spring(1.4, 0.92, 2); this.tail = new Spring(1.9, 0.42, 2); this.push = new Spring(2.6, 1); this.dip = new Spring(2.7, 0.5, 2); this.coat = new Coat();
@@ -61,6 +61,8 @@ export class Runner {
     this.legs = LEG_NAMES.map((_, i) => { const r = this.#rest(i, 0, 0, 0), L = { down: true, pos: this.#world(r.x, r.z, V()), yaw: heading, x: r.x, z: r.z, u: 0, T: 0, dur: 0, fx: 0, fz: 0, y0: 0, curl0: 0, pitch0: 0, turn0: 0, lift: 0 }; this.#print(L); return L; });
     for (let i = 0; i < 60; i++) this.step({}); this.was.set(this.now); this.events.length = 0;
   }
+  // One bark, on top of whatever else he is doing.
+  bark(gain = 1) { this.woof = 0; this.loud = gain; this.idle = 0; this.#say('bark', gain, { x: this.x + Math.sin(this.heading) * 0.4, z: this.z + Math.cos(this.heading) * 0.4 }); }
   // Something that can be heard, where and when it happened. See meadow.js.
   #say(type, gain = 1, p = this) { this.events.push({ type, gain, x: p.x, z: p.z, speed: Math.abs(this.v), deep: this.deep, at: this.t }); }
   // From his own frame (x to his left, z ahead) to the world, on the ground, and back.
@@ -81,15 +83,15 @@ export class Runner {
   }
   #plant(i) { const L = this.legs[i]; L.down = true; L.pos.y = this.ground(L.pos.x, L.pos.z); this.#print(L); }
 
-  // input: forward and turn (-1 to 1, left is positive), back, jump (true on the press), eye (where the camera is).
-  step({ forward = 0, turn = 0, back = false, jump = false, eye = null }) {
+  // input: forward and turn (-1 to 1, left is positive), back, jump (true on the press), eye (where the camera is), most (as fast as he may go).
+  step({ forward = 0, turn = 0, back = false, jump = false, eye = null, most = Infinity }) {
     const dt = DT; this.t += dt; this.was.set(this.now);
     // ---- what is asked of him ----------------------------------------------------
     const asked = forward > 0 || back || turn !== 0 || jump; this.idle = asked ? 0 : this.idle + dt;
     const sat = this.seat; this.seat = clamp(sat + (this.idle > 9 && !this.going ? dt / 1.0 : -dt / 0.42), 0, 1);
     if (sat < 0.8 && this.seat >= 0.8) this.#say('sit', 0.55); if (sat === 1 && this.seat < 1) this.#say('rise', 0.7);
     const free = this.seat < 0.4; let want = 0;
-    if (forward > 0 && free) { this.held += dt; want = paceFor(this.held) * lerp(0.6, 1, forward); }
+    if (forward > 0 && free) { this.held += dt; want = Math.min(most, paceFor(this.held) * lerp(0.6, 1, forward)); }
     else { this.held = Math.min(this.held, heldFor(this.v)); if (back && this.v < 0.15) want = PACE.back; }
     // Tall grass slows him, makes him pick his feet up and carry his head clear of it.
     this.deep += (this.deepAt(this.x + Math.sin(this.heading) * 0.3, this.z + Math.cos(this.heading) * 0.3) - this.deep) * (1 - Math.exp(-dt * 4)); const D_ = this.deep; if (want > 0) want *= 1 - 0.15 * D_ * clamp(want / 4, 0.3, 1);
@@ -175,6 +177,9 @@ export class Runner {
     const calm = 1 - clamp(w + (pivoting ? 1 : 0), 0, 1); yaw = clamp(yaw, -1.25, 1.25); pitch = clamp(pitch, -0.5, 0.5);
     this.head.w = lerp(1.1, 2.4, w) * TAU; const hw = this.head.step(0, c.hdw + yaw * calm, dt), hp = this.head.step(1, c.hdp + pitch * calm, dt), off = hw - c.hdw;
     c.nw += off * 0.52; c.cw += off * 0.06; c.np += (hp - c.hdp) * 0.30; c.hdw = hw; c.hdp = hp; c.hdr -= off * 0.06;
+    // A bark: his head dips and is thrown up and forward, his mouth snaps open and shut, and his chest kicks. The sound comes as his jaw opens.
+    const B = (this.woof += dt), woof = B < 0.4 ? this.loud * ss(0, 0.055, B) * (1 - ss(0.10, 0.27, B)) : 0, toss = B < 0.5 ? this.loud * ss(0.01, 0.09, B) * (1 - ss(0.13, 0.42, B)) : 0;
+    c.np -= 0.24 * toss; c.hdp -= 0.13 * toss; c.cz += 0.014 * toss; c.cy += 0.010 * toss; c.hy -= 0.008 * toss;
     // Tail: carried, wagged, and dragged about by the body.
     this.wagging = toward(this.wagging, this.going ? 0.12 : this.look.eye || this.seat > 0.5 ? 1 : 0.25, dt * 1.2); K.wag += lerp(2.1, 2.9, this.wagging) * dt;
     const drag = this.tail.step(0, clamp(-this.spin * 0.14, -0.5, 0.5), dt), bob = this.tail.step(1, clamp(hipsUp * -7 - (this.air ? this.air.vy * 0.05 : 0), -0.3, 0.3), dt), wag = this.wagging;
@@ -189,7 +194,7 @@ export class Runner {
     // ---- remember this moment ---------------------------------------------------------------------
     const D = this.now; for (let i = 0; i < BONES.length; i++) { const P = this.pose.pos[i], Q = this.pose.rot[i], o = i * 10; D[o] = P.x; D[o + 1] = P.y; D[o + 2] = P.z; D[o + 3] = Q.x; D[o + 4] = Q.y; D[o + 5] = Q.z; D[o + 6] = Q.w; for (let j = 0; j < 3; j++) D[o + 7 + j] = this.coat.sway[i * 3 + j]; }
     const open = soft(this.open), e = this.coat.ears, now = { x: this.x, y: this.Y, z: this.z, heading: this.heading, ground: under, tiltX: tilt.x, tiltZ: tilt.z, speed: v, high: this.Y - under,
-      jaw: lerp(SHUT, 0, open) + pant * 0.03, swing: pant * -0.05, tongue: ss(0.3, 1, open), lid: Math.max(lid, 0.12 * r), earL: e[0], earR: e[1], aimL: e[2], aimR: e[3],
+      jaw: lerp(lerp(SHUT, 0, open), 0.10, woof) + pant * 0.03 * (1 - woof), swing: pant * -0.05, tongue: ss(0.3, 1, open), lid: Math.max(lid, 0.12 * r), earL: e[0], earR: e[1], aimL: e[2], aimR: e[3],
       gazeX: clamp((c.hdw - hw + yaw * calm + (c.hdw + yaw * calm - hw)) * 0.5 + this.turning * 0.12, -0.34, 0.34) / 0.7, gazeY: 0, breath: breath * 0.026 + pant * 0.012, seat: this.seat, bend: this.turning };
     for (const n of EXTRA) D[AT[n]] = now[n];
     this.strain = this.pose.strain;

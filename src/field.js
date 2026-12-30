@@ -5,6 +5,7 @@ import { U, COMMON, material } from './shared.js';
 import { ribbonBatch, dataTexture, BATCH_GLSL } from './batch.js';
 import { TERRAIN_GLSL, HUE_TILE, TALL } from './terrain.js';
 import { PARTING_GLSL } from './parting.js';
+import { LOG_GLSL } from './hollow.js';
 
 let seed = 7;
 const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -50,9 +51,14 @@ export const FIELD_GLSL = /* glsl */ `
 uniform sampler2D uHue;
 #ifdef ENDLESS
 ${TERRAIN_GLSL}
-uniform sampler2D uShade; uniform vec3 uShadeAt;
-// The colour map tiles, so a slow drift between lush and sun-dried hides the repeat.
-vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${HUE_TILE}.); return vec4(c.rgb*c.rgb*mix(vec3(.80,.98,.92), vec3(1.42,1.13,.85), wild(p)), c.a); }
+uniform sampler2D uShade, uCast; uniform vec3 uShadeAt, uCastAt; uniform vec4 uRing;
+// The colour map tiles, so a slow drift between lush and sun-dried hides the repeat. uRing is the chalk line round the sheepfold: x, z, radius (0 for none), and how brightly it shines.
+vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${HUE_TILE}.); c=vec4(c.rgb*c.rgb*mix(vec3(.80,.98,.92), vec3(1.42,1.13,.85), wild(p)), c.a);
+  if(uRing.z>0.){ float r=distance(p,uRing.xy)-uRing.z; c.rgb=mix(c.rgb, vec3(.80,.78,.70)*(1.+uRing.w*vec3(1.5,1.1,.3)), smoothstep(.15,.08,abs(r))*.85); c.rgb*=1.+uRing.w*vec3(1.1,.85,.2)*smoothstep(.1,-.1,r); }
+  return c; }
+${LOG_GLSL}
+// Sun and sky left after the flock and the fold (sheep.js), and the hollow log; 1 where nothing stands in the way.
+vec2 openTo(vec2 p){ vec2 o=uLogSun.w>.5?logLight(vec3(inLog(p),0.),uLogSun.xyz):vec2(1.); if(uCastAt.z<=0.) return o; vec2 u=(p-uCastAt.xy)*uCastAt.z+.5, e=abs(u-.5); float k=smoothstep(.5,.46,max(e.x,e.y)); return k<=0.?o:o*(1.-texture2D(uCast,u).rg*k); }
 float treeShade(vec2 p){ vec2 u=(p-uShadeAt.xy)*uShadeAt.z+.5, e=abs(u-.5); return 1.-texture2D(uShade,u).r*smoothstep(.5,.45,max(e.x,e.y)); } // sun left after the trees
 #else
 vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${MAP_SIZE}.+.5); return vec4(c.rgb*c.rgb, c.a); }
@@ -96,10 +102,11 @@ export const GROUND_FRAG = /* glsl */ `varying vec3 vP, vN; ${COMMON}${FIELD_GLS
         vec3 c=mix(near, g*vec3(.95,1.1,.7)*(.78+.5*tuft), far);
         float sh=sunThrough(vP,40.,.0,.004), ds=dogShade(vP.xz);
 #ifdef ENDLESS
-        sh*=treeShade(vP.xz);
+        vec2 past=openTo(vP.xz); sh*=treeShade(vP.xz)*past.x; ds*=past.y;
 #endif
 #ifdef ENDLESS
         float T=deep(vP.xz); c*=mix(1.,.42,T*(1.-far)); c=mix(c,c*vec3(1.12,1.02,1.05)+vec3(.030,.026,.010),T*far);   // dark between tall stems; from afar, their pale tops
+        float earth=worn(vP.xz); if(earth>0.) c=mix(c, mix(vec3(.060,.040,.022),vec3(.185,.130,.075),smoothstep(.1,.85,tuft*.6+fine*.7)), earth*.94);
 #endif
         float back=pow(sat(dot(normalize(vP-cameraPosition),uSunDir)),3.);
         c=c*(uSunCol*mix(sat(N.y*.55), .62+.5*back, far)*sh + ambient(N)*mix(.5,.9,far)*ds);
@@ -161,6 +168,7 @@ void main(){
   float h=uH*(.5+.75*aR.x)*(.6+.8*tuft);
 #ifdef ENDLESS
   h*=grow;
+  { float bare=worn(xz); h*=1.-bare*(.72+.28*step(.35,bare+aR.w*.5)); if(h<.004){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; } }
   // Where the grass is deep, first a few blades grow long, then most; the rest fill in underneath.
   float K=deep(xz), up=0., W=uW; vec2 give=vec2(0.);
   if(K>0.){ float luck=fract(aR.x*5.3+aR.w*9.1), most=step(fract(aR.z*7.7+aR.y*3.9),uShare); up=smoothstep(luck*.62,luck*.62+.38,K*(.42+1.16*tuft));
@@ -236,7 +244,7 @@ void main(){
   occ=mix(occ,1.,smoothstep(12.,40.,R)*.6);
   float sh=distance(xz,uDog.xy)<5.?sunThin(p,34.,.0012):1., ds=dogShade(xz);
 #ifdef ENDLESS
-  sh*=treeShade(xz);
+  vec2 past=openTo(xz); sh*=treeShade(xz)*past.x; ds*=past.y;
 #endif
   float back=sat(dot(-V,uSunDir));
   if(R<16.){ vec3 b=p-uToy.xyz; ds*=1.-.6*smoothstep(.11,.03,length(b))*step(uToy.y,.2); }
@@ -291,7 +299,7 @@ export const DAISY_VERT = /* glsl */ `
 #endif
     void main(){ vec2 xz=aB.xy; float base=aY, grow=1.; 
 #ifdef ENDLESS
-      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY);
+      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY)*step(worn(xz),.15);
       if(grow<=0.){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
       base=height(xz);
 #endif
@@ -308,7 +316,7 @@ export const DAISY_VERT = /* glsl */ `
       vec3 alb=aK>2.5?vec3(.12,.2,.03):(aK>1.5||yel>.5)?vec3(.85,.52,.03):vec3(.82,.8,.76);
       vec3 V=normalize(cameraPosition-p); float sh=sunThrough(p,34.,0.,.003);
 #ifdef ENDLESS
-      sh*=treeShade(xz);
+      sh*=treeShade(xz)*openTo(xz).x;
 #endif
 #ifdef ENDLESS
       p.y=mix(base-.05,p.y,smoothstep(.3,.6,length(cameraPosition.xz-xz)));

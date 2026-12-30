@@ -9,10 +9,12 @@ const TAKES = {
   step: [10, 0.36, 0.016, {}], pound: [10, 0.40, 0.012, {}], brush: [9, 0.62, 0, {}], leap: [3, 0.50, 0.01, {}], land: [3, 0.85, 0.012, {}], sit: [2, 0.95, 0.09, { type: 'settle' }], rise: [2, 0.70, 0, { type: 'rustle', dur: 0.4 }],
   out: [8, 0.20, 0, {}], in: [8, 0.20, 0, {}],
   tit: [6, 1.25, 0, { type: 'bird', kind: 0 }], warbler: [7, 2.60, 0, { type: 'bird', kind: 1 }], blackbird: [6, 1.50, 0, { type: 'bird', kind: 2 }], pigeon: [2, 1.45, 0, { type: 'bird', kind: 3 }],
+  bark: [6, 0.42, 0.01, {}], baa: [5, 1.05, 0, {}], maa: [4, 0.72, 0, {}], chime: [1, 1.9, 0, {}], whistle: [1, 1.2, 0, {}],                    // herding
 };
 const HIS = 0.8, BREATH = 1.9;                                     // how loud he is (the film's close shots are about 1.4), and his breath on top of that
 // Seconds between phrases, and loudness at 42 m.
 const BIRDS = [['tit', 3.2, 6, 0.026], ['warbler', 4.5, 8, 0.022], ['blackbird', 7, 12, 0.026], ['pigeon', 15, 24, 0.022]];
+const LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 24], note = (n) => 2 ** (n / 12);            // semitones: each sheep home rings a step higher
 const HEARD = 95, SHY = 9;                                          // metres: how far a bird carries, and how near he can come before it goes
 
 export class Meadow {
@@ -53,6 +55,7 @@ export class Meadow {
 
   // Which side of the picture a place is on, and how far off. World metres.
   #bearing(x, z, camera) { const m = camera.matrixWorld.elements, dx = x - origin.x - m[12], dz = z - origin.z - m[14], d = hypot(dx, dz) || 1; return { pan: clamp((dx * m[0] + dz * m[2]) / d, -1, 1) * 0.85, d, behind: dx * m[8] + dz * m[10] > 0 }; }
+  // Inside the log everything he does rings a little.
   #play(name, { gain, pan = 0, echo = 0, when = 0, rate = 1, dull = 0 }) {
     const set = this.takes?.[name]; if (!set || gain < 0.004) return null;
     const { ctx, air } = this, i = this.last[name] = ((this.last[name] ?? 0) + 1 + floor(random() * (set.length - 1))) % set.length;                        // never the same one twice running
@@ -63,21 +66,32 @@ export class Meadow {
   }
 
   // Once a frame, after the picture is drawn, with what he has just done (`him.events`) and where the camera is.
-  update({ him, world }, camera) {
-    if (!this.on) return; const now = this.ctx.currentTime, first = him.events[0]?.at ?? 0;
+  update({ him, world, herd, hollow = 0 }, camera) {
+    this.hollow = hollow; if (!this.on) return; const now = this.ctx.currentTime, first = him.events[0]?.at ?? 0;
     for (const e of him.events) this.#his(e, e.at - first, camera);
+    for (const e of herd.events) this.#theirs(e, camera);
     for (const s of this.singing) s.pan.setTargetAtTime(this.#bearing(s.x, s.z, camera).pan, now, 0.05);
     if (this.singing.length && this.singing[0].until < now) this.singing.shift();
     if (this.takes) for (const b of this.birds) if (now > b.next) this.#sing(b, him, world, camera, now);
     if (now - this.steered > 0.05) { this.steered = now; this.#steer(him, now); }
   }
   #his(e, when, camera) {
-    const { pan, d } = this.#bearing(e.x, e.z, camera), k = HIS * clamp(2.7 / d, 0.5, 1.3), v = 0.9 + random() * 0.2, o = { pan: clamp(pan * 1.6, -0.5, 0.5), when, rate: 0.94 + random() * 0.12 };
-    if (e.type === 'step') { const hard = ramp(3.2, 4.8, e.speed), g = k * v * e.gain * (1 + 0.15 * hard) * (1 - 0.35 * e.deep); if (hard < 1) this.#play('step', { ...o, gain: g * (1 - hard), echo: g * 0.05 }); if (hard > 0) this.#play('pound', { ...o, gain: g * hard, echo: g * 0.07 });
+    const { pan, d } = this.#bearing(e.x, e.z, camera), k = HIS * clamp(2.7 / d, 0.5, 1.3), v = 0.9 + random() * 0.2, o = { pan: clamp(pan * 1.6, -0.5, 0.5), when, rate: 0.94 + random() * 0.12 }, ring = this.hollow * 0.55;
+    if (e.type === 'step') { const hard = ramp(3.2, 4.8, e.speed), g = k * v * e.gain * (1 + 0.15 * hard) * (1 - 0.35 * e.deep); if (hard < 1) this.#play('step', { ...o, gain: g * (1 - hard), echo: g * (0.05 + ring) }); if (hard > 0) this.#play('pound', { ...o, gain: g * hard, echo: g * (0.07 + ring) });
       if (e.deep > 0.05) this.#play('brush', { ...o, gain: k * v * e.deep * (0.25 + 0.55 * min(1, e.speed / 5)) * (hard > 0.5 ? 0.75 : 1), echo: 0 }); }
     else if (TAKES[e.type]) {
       if (e.deep > 0.05 && (e.type === 'leap' || e.type === 'land')) this.#play('brush', { ...o, gain: k * v * e.deep * 0.8 * e.gain, echo: 0 });
-      const g = k * e.gain * (e.type === 'in' || e.type === 'out' ? BREATH : 1); this.#play(e.type, { ...o, gain: g * v, echo: g * 0.05 }); }
+      const g = k * e.gain * (e.type === 'in' || e.type === 'out' ? BREATH : 1); this.#play(e.type, { ...o, gain: g * v, echo: g * (e.type === 'bark' ? 0.30 : 0.05 + ring) }); }
+  }
+  // The flock, and what the game has to say about it.
+  #theirs(e, camera) {
+    if (e.type === 'through') return (e.into ? [0, 4, 7, 11, 14] : [14, 11, 7, 4, 0]).forEach((n, i) => this.#play('chime', { gain: 0.34, echo: 0.45, rate: note(n - 5), when: 0.05 + i * 0.11, pan: (i - 2) * 0.12 }));
+    if (e.type === 'whistle') return this.#play('whistle', { gain: 0.55, pan: -0.25, echo: 0.5 });
+    if (e.type === 'done') return [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => this.#play('chime', { gain: 0.7, echo: 0.3, rate: note(n), when: 0.55 + i * 0.12, pan: (i - 3) * 0.1 }));
+    if (e.x === undefined) return; const { pan, d, behind } = this.#bearing(e.x, e.z, camera), dull = clamp(15000 * exp(-d / 45), 1500, 14000) * (behind ? 0.75 : 1);
+    if (e.type === 'baa' || e.type === 'maa') this.#play(e.type, { gain: 0.62 * clamp(5 / d, 0.05, 1), echo: 0.10 * clamp(12 / d, 0.25, 1), pan, dull, rate: e.rate });
+    else if (e.type === 'hoof' && d < 18) this.#play('pound', { gain: 0.34 * e.gain * clamp(3.2 / d, 0, 1), pan, dull, rate: 0.86 + random() * 0.2 });
+    else if (e.type === 'home') { const n = LADDER[LADDER.length - 1 - e.left] ?? 0; this.#play('chime', { gain: 0.85, echo: 0.35, pan: pan * 0.4, rate: note(n) }); if (e.times > 1) this.#play('chime', { gain: 0.5, echo: 0.3, pan: pan * 0.4, rate: note(n + 7), when: 0.10 }); }
   }
   // A bird sings a few phrases from a real tree, then moves to another. If he comes too close it goes quiet and moves.
   #sing(b, him, world, camera, now) {

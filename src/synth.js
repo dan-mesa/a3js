@@ -68,6 +68,17 @@ onmessage = ({ data: { duration, events, track, step, takes = false } }) => {
   // For the game only.
   const breathe = (to, t, len, f, q, gain) => { const i0 = floor(t * RATE), n = floor(len * RATE), g = tan(PI * f / RATE), k = 1 / q, r = floor(rand() * 1e5); let lo = 0, bp = 0;
     for (let i = 0; i < n; i++) { const x = NOISE[(r + i) & 131071], h = (x - lo - (k + g) * bp) / (1 + g * (g + k)), b = bp + g * h; bp = b + g * h; const l = lo + g * b; lo = l + g * b; put(to, i0 + i, b * k * gain * sin(PI * i / n) ** 2.2); } };
+  // A throat: a buzz at a pitch that moves, through the few bands a mouth lets out (`tract`: frequency, sharpness, loudness), which shift as it opens.
+  const voice = (to, t, { long, gain, pitch, loud, open = () => 1, noise = 0.1, rough = 0, tract }) => {
+    const i0 = floor(t * RATE), n = floor(long * RATE), r = floor(rand() * 1e5), bands = tract.map(([f, q, g]) => ({ f, k: 1 / q, g, lo: 0, bp: 0, w: 0 })); let p = 0, jit = 0, was = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / RATE; if (!(i & 31)) { const o = open(u); for (const b of bands) b.w = tan(PI * min(b.f * o, 15000) / RATE); }
+      jit += (NOISE[(r + (i >> 3)) & 131071] - jit) * 0.02; p += pitch(u) * (1 + jit * rough) / RATE; const c = p - floor(p), buzz = (exp(-c * 5) - 0.2) * 1.2 * (1 - rough * 0.45 * (floor(p) & 1)), x = buzz + NOISE[(r + i) & 131071] * noise * (0.4 + 0.6 * exp(-c * 3)); let y = 0;
+      for (const b of bands) { const h = (x - b.lo - (b.k + b.w) * b.bp) / (1 + b.w * (b.w + b.k)), a = b.bp + b.w * h; b.bp = a + b.w * h; const l = b.lo + b.w * a; b.lo = l + b.w * a; y += a * b.k * b.g; }
+      was += (y - was) * 0.75; put(to, i0 + i, was * gain * loud(u) * min(1, (n - i) / 300));
+    } };
+  const bleat = (e, f, long, shake, small) => voice([1, 1, 0, 0], e.t, { long: long + 0.12, gain: 0.42 * e.gain, noise: 0.10, rough: 0.12, tract: [[610 * small, 5, 1], [1450 * small, 6, 0.8], [2500 * small, 6, 0.42], [280 * small, 2.5, 0.35]],
+    pitch: (u) => f * (0.90 + 0.16 * sin(PI * clamp(u / long, 0, 1)) + 0.035 * sin(TAU * shake * u)), open: (u) => 0.70 + 0.34 * min(1, u / 0.11) - 0.12 * clamp((u - long * 0.75) / 0.2, 0, 1), loud: (u) => min(1, u / 0.045) * (0.62 + 0.38 * sin(TAU * shake * u - 1)) * (u < long * 0.7 ? 1 : exp(-(u - long * 0.7) * 11)) });
   Object.assign(MAKE, {
     // A running foot: quicker and rougher than a step, with more grass thrown about, and little of the thud: four of these come every third of a second.
     pound: (e) => { const to = his(e.t); tone(to, e.t - 0.004, { f: 128, f2: 66, d: 0.045, gain: 0.17 * e.gain }); hiss(to, e.t - 0.008, { a: 0.007, d: 0.06, f: 640, f2: 460, q: 0.6, gain: 0.30 * e.gain }); grassy(to, e.t - 0.01, 0.11, 0.18 * e.gain); },
@@ -79,6 +90,16 @@ onmessage = ({ data: { duration, events, track, step, takes = false } }) => {
     out: (e) => breathe([1, 1, 0, 0], e.t, 0.161, 1200 * (0.93 + rand() * 0.14), 0.8, 0.085 * e.gain),
     in: (e) => breathe([1, 1, 0, 0], e.t, 0.161, 1900 * (0.93 + rand() * 0.14), 0.8, 0.047 * e.gain),
     bird: (e) => birds[e.kind].sing([1, 1, 0, 0], e.t),
+    // Herding. A bark is over in a fifth of a second: the pitch leaps up and falls away as his mouth opens and shuts, rough at the edges, and it ends in a puff.
+    bark: (e) => { const top = 520 + rand() * 90, long = 0.15 + rand() * 0.035, to = [1, 1, 0, 0]; voice(to, e.t, { long: long + 0.05, gain: 0.95 * e.gain, noise: 0.35, rough: 0.35, tract: [[760, 3.2, 1], [1500, 4, 0.75], [2700, 4, 0.34], [390, 2, 0.45]],
+      pitch: (u) => (u < 0.03 ? 300 + (top - 300) * u / 0.03 : top * (0.52 + 0.48 * exp(-(u - 0.03) * 9))), open: (u) => 0.72 + 0.40 * sin(PI * clamp(u / long, 0, 1)), loud: (u) => min(1, u / 0.008) * (u < long * 0.45 ? 1 : exp(-(u - long * 0.45) * 26)) });
+      hiss(to, e.t, { a: 0.004, d: 0.035, f: 900, f2: 1700, q: 0.7, gain: 0.16 * e.gain }); hiss(to, e.t + long * 0.8, { a: 0.02, d: 0.05, f: 1100, f2: 600, q: 0.6, gain: 0.07 * e.gain }); },
+    // Baa: a nasal voice that shakes. A lamb's is higher and shorter, and shakes faster.
+    baa: (e) => bleat(e, 172 + rand() * 40, 0.62 + rand() * 0.24, 7.2 + rand() * 1.6, 1), maa: (e) => bleat(e, 385 + rand() * 80, 0.36 + rand() * 0.14, 9.5 + rand() * 2, 1.42),
+    // A small bell for each one home: meadow.js plays it higher every time.
+    chime: (e) => { const to = [1, 1, 0, 0]; for (const [k, g, d] of [[1, 1, 0.95], [2, 0.42, 0.62], [3.01, 0.22, 0.36], [4.17, 0.12, 0.22], [5.43, 0.07, 0.14]]) tone(to, e.t, { f: 523.25 * k, a: 0.003, d, gain: 0.115 * g * e.gain }); hiss(to, e.t, { a: 0.001, d: 0.012, f: 4200, gain: 0.05 }); },
+    // The shepherd, two fingers in the mouth: "come by".
+    whistle: (e) => { const to = [1, 1, 0, 0]; for (const [at, f, f2, d] of [[0, 1750, 2650, 0.16], [0.25, 2650, 1900, 0.20], [0.52, 1900, 2850, 0.24]]) { tone(to, e.t + at, { f, f2, a: 0.03, d, gain: 0.085, soft: 0.08 }); hiss(to, e.t + at, { a: 0.03, d: d * 0.8, f: f * 1.02, f2, q: 6, gain: 0.05 }); } },
   });
   for (const e of events) MAKE[e.type]?.(e);
   if (takes) return postMessage({ dry, echo }, [...dry, ...echo].map((x) => x.buffer));

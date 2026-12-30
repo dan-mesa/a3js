@@ -6,13 +6,17 @@ import { ribbonBatch, dataTexture } from './batch.js';
 import { fieldMaterial, FIELD_GLSL, GROUND_VERT, GROUND_FRAG, GRASS_VERT, SEED_FRAG, DAISY_VERT, PLAIN, daisy, pollen } from './field.js';
 import { TERRAIN, HUE_TILE, TALL, height, origin, centreOn, hash, woods, deep } from './terrain.js';
 import { PARTING } from './parting.js';
+import { nearest, within, OPEN } from './hollow.js';
+import { FOLD, WAY } from './herd.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 let seed = 23; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const EARTH = 860;            // how far the ground reaches
 const SHADE = { size: 320, res: 1024, step: 10 };
-const own = { ...TERRAIN, ...PARTING, uHue: { value: null }, uShade: { value: null }, uShadeAt: { value: new THREE.Vector3(0, 0, 1 / SHADE.size) }, uCentre: { value: new THREE.Vector2() }, uSee: { value: new THREE.Vector2() } }; // uSee.x: the height of his back
-const endless = (o) => fieldMaterial({ ...o, defines: { ENDLESS: 1, ...o.defines }, uniforms: { ...own, ...o.uniforms } });
+export const own = { ...TERRAIN, ...PARTING, uHue: { value: null }, uShade: { value: null }, uShadeAt: { value: new THREE.Vector3(0, 0, 1 / SHADE.size) }, uCentre: { value: new THREE.Vector2() }, uSee: { value: new THREE.Vector2() }, // uSee.x: the height of his back
+  uCast: { value: null }, uCastAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4() },  // the flock's shadows and the ring round the fold: sheep.js sets them
+  uLog: { value: new THREE.Vector4() }, uLogSun: { value: new THREE.Vector4() } };                                                               // the nearest hollow log: log.js
+export const endless = (o) => fieldMaterial({ ...o, defines: { ENDLESS: 1, ...o.defines }, uniforms: { ...own, ...o.uniforms } });
 
 // The same patches of colour as the portrait's field, made to tile.
 function paintHue(renderer) {
@@ -143,6 +147,9 @@ function growTree({ H, W, low, shrub }) {
   return LEVELS.map((L, i) => [pack(leaf(L)), pack([() => wood(9, count), () => wood(6, shrub ? 3 : 7), () => wood(4, 0)][i]())]);
 }
 
+// Nothing grows on the sheepfold, or on the hollow logs and the ways in.
+const besideLog = (h, x, z) => { const { along, across } = within(h, x, z); return Math.abs(along) < 13 && Math.abs(across) < 5.5; };
+const clearHere = (x, z) => Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && !besideLog(WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
 const CHUNK = 72, SPACE = 8;    // trees are looked up in squares of CHUNK metres, at most one tree every SPACE metres
 class Trees {
   constructor(renderer) {
@@ -188,7 +195,7 @@ class Trees {
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const u = i * n + a, v = j * n + b, x = (u + 0.12 + hash(u, v, 1) * 0.76) * SPACE, z = (v + 0.12 + hash(u, v, 2) * 0.76) * SPACE, w = woods(x, z), luck = hash(u, v, 3);
       const edge = w * (1 - w) * 4, tree = luck < w * 0.62 + 0.004, bush = !tree && hash(u, v, 4) < 0.006 + edge * 0.34;
-      if ((!tree && !bush) || Math.hypot(x, z) < 16) continue;                                                             // room to stand up at the start
+      if ((!tree && !bush) || Math.hypot(x - OPEN.x, z - OPEN.z) < 16 || !clearHere(x, z)) continue;                       // room to stand up at the start
       const kind = tree ? Math.floor(hash(u, v, 5) * 4) : 4 + Math.floor(hash(u, v, 5) * 2), K = KINDS[kind], scale = 0.72 + hash(u, v, 6) * 0.55;
       trees.push({ x, z, y: height(x, z) - 0.03, kind, scale, spin: hash(u, v, 8) * 6.283, hue: hash(u, v, 9), solid: K.shrub ? K.W * scale * 0.62 : K.H * scale * 0.024, H: K.H * scale, W: K.W * scale, low: K.low });
     }

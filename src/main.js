@@ -9,6 +9,7 @@ import { createFilm } from './film.js';
 import { createGame } from './game.js';
 import { renderSound, Player } from './sound.js';
 import { Meadow } from './meadow.js';
+import { createTally } from './tally.js';
 
 const { camera } = stage;
 const ORBIT_SECONDS = 32;
@@ -69,7 +70,7 @@ function showMoment(perf, t, { angle = Math.PI / 2, dist = 1.9, h = 0.45, y = 0.
 // The film is built the first time it is played. `clock` is its only notion of time: playing moves it, scrubbing sets it.
 const $ = (id) => document.getElementById(id), ui = document.body.classList;
 const sound = new Player();
-let film, mode = 'portrait', clock = 0, playing = false, last = 0, veil = 1, veilTo = 1, onDark = null, idleAt = 0;
+let film, mode = 'portrait', clock = 0, playing = false, last = 0, veil = 1, veilTo = 1, fade = 0.45, onDark = null, idleAt = 0;
 const getFilm = () => {
   if (film) return film;
   film = createFilm(stage);
@@ -84,8 +85,8 @@ const jump = (by) => { const i = film.shotAt(clock).index, back = by < 0 && cloc
 const wakeBar = () => { idleAt = performance.now() + 2200; ui.remove('idle'); };
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function mute(on) { sound.mute(on); ui.toggle('muted', on); for (const id of ['mute', 'hush']) $(id).setAttribute('aria-label', on ? 'Unmute' : 'Mute'); }
-// Fades to black, does something, and fades up again.
-function through(fn) { if (onDark) return; veilTo = 0; ui.add('busy'); onDark = fn; }
+// Fades to black, does something, and fades up again. Returns false if it is already on its way to something else.
+function through(fn, seconds = 0.45) { if (onDark) return false; veilTo = 0; fade = seconds; ui.add('busy'); return !!(onDark = fn); }
 function openFilm(at = 0, play = true) {
   getFilm(); mode = 'film'; clock = at; setPlaying(play); $('menu').hidden = true; $('bar').hidden = false;
 }
@@ -95,12 +96,20 @@ $('play').onclick = () => { sound.wake(); through(() => openFilm()); };
 $('leave').onclick = () => through(openPortrait);
 
 // ---- game --------------------------------------------------------------------
-let game, meadow;
+let game, meadow, briefly = 0;
 // The browser allows sound only once a key or button has been pressed, so this is called on each until it is heard.
 function listen() { if (meadow && sound.ctx.state === 'running') return; sound.wake(); meadow ??= new Meadow(sound.ctx, sound.gain); if (mode === 'game') meadow.start(); }
-const getGame = () => { if (game) return game; game = createGame(stage); game.onStart = () => $('hint').classList.add('gone'); return game; };
-function openGame() { getGame().enter(); mode = 'game'; ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('quit').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); meadow?.start(); }
-function leaveGame() { game.leave(); meadow?.stop(); mode = 'portrait'; ui.remove('playing'); $('hint').hidden = $('quit').hidden = $('hush').hidden = true; $('menu').hidden = false; }
+const getGame = () => { if (game) return game; game = createGame(stage); game.onPass = () => through(herding ? endHerding : startHerding, 0.7); game.onStart = () => { $('hint').classList.add('gone'); clearTimeout(briefly); briefly = setTimeout(() => $('brief').classList.add('gone'), 8500); }; return game; };
+function openGame() { getGame().enter(); mode = 'game'; ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('quit').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); tally.find(); meadow?.start(); }
+function leaveGame() { game.leave(); tally.close(); meadow?.stop(); mode = 'portrait'; ui.remove('playing'); $('hint').hidden = $('quit').hidden = $('hush').hidden = true; $('place').classList.remove('on'); $('menu').hidden = false; }
+// Herding is a game within it, at the other end of a hollow log. Running in starts it (game.js), and running back out ends it.
+const arrive = (name) => { const p = $('place'); p.textContent = name; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); };
+let herding = false; const tally = createTally();
+function startHerding() { clearTimeout(briefly); game.gather(); herding = true; ui.add('herding'); tally.open(); $('hint').classList.add('gone'); $('brief').hidden = false; $('brief').classList.remove('gone'); $('quit').setAttribute('aria-label', 'Stop herding'); $('quit').title = 'Stop herding'; arrive('The Sheepfold'); }
+function endHerding() { game.scatter(); herding = false; ui.remove('herding'); tally.find(); arrive('The Meadow'); $('brief').hidden = true; $('quit').setAttribute('aria-label', 'Leave the game'); $('quit').title = 'Leave'; }
+const goBack = () => through(herding ? endHerding : leaveGame);
+$('rerun').onclick = (e) => { e.currentTarget.blur(); listen(); through(startHerding); };
+$('roam').onclick = () => through(endHerding);
 $('run').onclick = (e) => { e.currentTarget.blur(); listen(); through(openGame); };
 // Fingers bring up the stick and the jump button; keys put them away again.
 ui.toggle('touch', matchMedia('(hover: none) and (pointer: coarse)').matches);
@@ -109,12 +118,12 @@ $('leap').onpointerdown = (e) => { e.preventDefault(); game.leap(); listen(); };
 $('leap').onpointerup = () => listen();
 $('leap').onclick = (e) => { if (e.detail === 0) game.leap(); };                 // pressed by a screen reader, not a finger
 // Keeps a long press or a double tap from selecting, zooming or opening a menu while he is being steered.
-for (const id of ['touchstart', 'contextmenu']) addEventListener(id, (e) => { if (mode === 'game' && e.cancelable && !e.target.closest?.('.quit')) e.preventDefault(); }, { passive: false });
+for (const id of ['touchstart', 'contextmenu']) addEventListener(id, (e) => { if (mode === 'game' && e.cancelable && !e.target.closest?.('.quit, .card')) e.preventDefault(); }, { passive: false });
 $('hush').onclick = (e) => { e.currentTarget.blur(); listen(); mute(!sound.muted); };
-$('quit').onclick = () => through(leaveGame);
+$('quit').onclick = (e) => { e.currentTarget.blur(); goBack(); };
 addEventListener('keydown', (e) => {
   if (mode !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') { through(leaveGame); return e.preventDefault(); }
+  if (e.key === 'Escape') { goBack(); return e.preventDefault(); }
   if (e.code === 'Space' && e.target.closest?.('button')) return;              // space on a focused button presses it
   if (e.key === 'm' && !e.repeat) { listen(); mute(!sound.muted); }
   if (game.key(e.code, true)) { ui.remove('touch'); listen(); e.preventDefault(); }
@@ -158,11 +167,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 // ---- the loop --------------------------------------------------------------------
 function frame(ms) {
   const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
-  veil += Math.sign(veilTo - veil) * Math.min(Math.abs(veilTo - veil), dt / 0.45);
+  veil += Math.sign(veilTo - veil) * Math.min(Math.abs(veilTo - veil), dt / fade);
   if (onDark && veil <= 0) { const f = onDark; onDark = null; f(); veilTo = 1; ui.remove('busy'); last = performance.now(); }
   stage.post.veil = veil * veil * (3 - 2 * veil);
   stage.adapt(ms);
-  if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); return; }
+  if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); tally.update(game, camera, dt); return; }
   if (mode === 'portrait') return draw(ms / 1000, START + (ms / 1000 / ORBIT_SECONDS) * Math.PI * 2);
   if (playing) {
     clock += dt; sound.follow(clock);
@@ -178,7 +187,7 @@ if (params.has('a')) {           // one still of the portrait
   f(); addEventListener('resize', f); requestAnimationFrame(f);
 } else {
   if (params.has('film')) openFilm(+(params.get('t') ?? 0), !params.has('t')); // ?film plays it, ?film&t=12 holds on that moment
-  else if (params.has('game')) openGame();                                     // ?game goes straight in
+  else if (params.has('game') || params.has('herd')) { openGame(); if (params.has('herd')) startHerding(); }  // ?game goes straight in, ?herd to the sheep
   else $('menu').hidden = false;
   stage.renderer.setAnimationLoop(frame);
 }

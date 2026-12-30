@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd at the far end of a hollow log. Press **Play the film** or **Play the game** under him.
 
 ```bash
 npm install
@@ -84,8 +84,38 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
   The dog reports what he does and when (`#say` in `src/runner.js`), and a take is played for each. Birds sing from real trees and move off if he comes close.
   `HIS`, `BREATH` and `BIRDS` set how loud everything is; wind, leaves and rushing air are in `#steer`.
 
+### The hollow logs
+
+There is a second game at the far end of a hollow log. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold. Running back through it returns him to
+the end he went in by, as does escape or the cross. No button or key starts it. `?herd` skips the walk.
+
+Logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near. Three things lead back to them: the compass in the corner points to the nearest and says how far it is,
+a sheep-shaped kite flies over each, and bleating can be heard from inside when he is close.
+
+- `src/hollow.js` is where they lie, what their walls stop, and how much light gets in; it draws nothing. `HOME` is the first, in sight of `OPEN`, where the game begins. `CELL` sets how far apart the rest are, and `fits` what ground will do.
+  Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
+- `src/log.js` draws the log at three levels of detail, its ivy and signposts, and the kite, which flies higher and larger the farther off he is.
+- In `src/game.js`, `mindLog` notices him going in, `led` walks him through while the camera waits outside, and `emerge` brings him out at the other end.
+
+### Herding
+
+Ten sheep are scattered within 46 metres of where he comes out, and he drives them home to a ring of flags.
+They run from him, so he has to get behind them. When a sheep is between him and the flags he barks, and it runs straight for home.
+The round map shows the flags, the strays, the log and which way he faces, and a marker over the flags turns gold when a sheep is lined up.
+
+A ewe is worth 100, a lamb 150 and the black sheep, which strays farthest and dodges, 300. Each one that comes home within 10 seconds of the last multiplies its points, up to ×5,
+so gathering a few first beats fetching them singly. Good barks and time to spare add a little. The best score is kept in the browser.
+
+- `src/herd.js` is the rules and the sheep's wits, and draws nothing: `START` and `FOLD` are where he sets out and where home is, `KINDS` and `FLOCK` who strays, `TOGETHER` and `MOST` the multiplier, `PAR` the time to beat and `ROSETTES` the scores for each prize.
+  He slows behind a sheep (`pace`) so as not to run it over, and one that is chased far off doubles back.
+- `src/sheep.js` draws them, the flags and the petals. Each sheep is drawn at three levels of detail; `PLAINER` sets how far off each begins.
+  Their shadows are a small map of their own, read by the ground and grass (`openTo` in `src/field.js`), which also draw the chalk ring (`uRing`).
+- `src/tally.js` is everything on the screen: compass, map, score, marker and the card at the end, which goes away if he sets off again.
+- `bark` in `src/runner.js` is how he looks when he barks. The bark, bleats, whistle and chimes are takes in `src/meadow.js` like any other; the chimes climb `LADDER` as the flock comes home.
+
 ## Checking
 
 - `node tools/shoot.mjs out.jpg "?film&t=12"` saves a frame from headless Chrome while the dev server is running; it can also build contact sheets and click through the page.
 - `node tools/paw-check.mjs` measures how far planted paws slide, in millimetres.
 - `node tools/run-check.mjs` drives the live dog through every gait, on the flat, on hills and in tall grass, and reports how far planted paws slide, how far his legs overstretch, and the sharpest jolt.
+- `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.
