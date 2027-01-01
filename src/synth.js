@@ -98,6 +98,8 @@ onmessage = ({ data: { duration, events, track, step, takes = false } }) => {
     baa: (e) => bleat(e, 172 + rand() * 40, 0.62 + rand() * 0.24, 7.2 + rand() * 1.6, 1), maa: (e) => bleat(e, 385 + rand() * 80, 0.36 + rand() * 0.14, 9.5 + rand() * 2, 1.42),
     // A small bell for each one home: meadow.js plays it higher every time.
     chime: (e) => { const to = [1, 1, 0, 0]; for (const [k, g, d] of [[1, 1, 0.95], [2, 0.42, 0.62], [3.01, 0.22, 0.36], [4.17, 0.12, 0.22], [5.43, 0.07, 0.14]]) tone(to, e.t, { f: 523.25 * k, a: 0.003, d, gain: 0.115 * g * e.gain }); hiss(to, e.t, { a: 0.001, d: 0.012, f: 4200, gain: 0.05 }); },
+    // Cloth cracking in the wind: a few quick, uneven slaps.
+    flap: (e) => { const to = [1, 1, 0, 0]; let t = e.t; for (let i = 0; i < 4; i++) { const g = (0.55 + rand() * 0.45) * (1 - i * 0.16); hiss(to, t, { a: 0.003, d: 0.030 + rand() * 0.02, f: 900 + rand() * 500, f2: 420, q: 0.7, gain: 0.34 * g * e.gain }); hiss(to, t + 0.004, { a: 0.002, d: 0.014, f: 3600, gain: 0.07 * g * e.gain }); t += 0.055 + rand() * 0.045; } },
     // A wooden bar knocked out of its cups: two hollow clacks and a thud in the grass.
     knock: (e) => { const to = [1, 1, 0, 0]; for (const [at, f, g] of [[0, 620 + rand() * 90, 1], [0.045 + rand() * 0.02, 840 + rand() * 120, 0.7]]) { tone(to, e.t + at, { f, f2: f * 0.94, a: 0.001, d: 0.05, gain: 0.26 * g * e.gain, soft: 0.5 }); hiss(to, e.t + at, { a: 0.001, d: 0.018, f: 2400, gain: 0.30 * g }); } tone(to, e.t + 0.34, { f: 150, f2: 80, d: 0.06, gain: 0.20 }); hiss(to, e.t + 0.34, { a: 0.004, d: 0.07, f: 700, q: 0.6, gain: 0.20 }); },
     // The shepherd, two fingers in the mouth: "come by".

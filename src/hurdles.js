@@ -7,9 +7,9 @@ import { endless, own } from './world.js';
 import { height, origin } from './terrain.js';
 import { LOG, spot, within } from './hollow.js';
 import { RING, FENCE, OPENING, WING, GATE, BEGIN, FINISH, POLES, COUNT } from './ring.js';
-import { BUNTING, PAINT, BLOW, LAY, sew, petals, dark, createCast } from './bunting.js';
+import { BUNTING, PAINT, BLOW, LAY, sew, petals, dark, createCast, createArrow } from './bunting.js';
 
-const { clamp, lerp, smoothstep } = THREE.MathUtils, { sin, cos, sqrt, exp, max, min, abs, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const { clamp, lerp } = THREE.MathUtils, { sin, cos, sqrt, exp, max, min, abs, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const [RED, CREAM, GOLD, BLUE] = BUNTING, PAIRS = [[RED, CREAM], [BLUE, CREAM], [GOLD, CREAM]];
 const TOP = 1.02, THICK = 0.032, POLE = 1.05, ARCH = 2.9, RAIL = 0.95;   // heights of a hurdle's uprights, a bar's radius, and the heights of the weaving poles, the gates and the fence
 
@@ -84,20 +84,17 @@ export function createCourse(renderer, ring) {
     const pole = rules.going && rules.next === weaves ? rules.weaving?.pole ?? 0 : -1; poles.forEach(({ u }, i) => { u.uWho.value = i === pole ? uNext.value : -9; });
     guide(rules); cast.draw();
   };
-  // The way, in gold light on the grass (`guided` in field.js): an arrow ahead of him that bends towards the next thing, and a line to follow through the poles.
-  // It reaches well past him, because the lens is low behind him and he hides the first few metres.
-  let bend = 0, bright = 0, wound = 0, then = 0;
+  // The way: the arrow, and at the poles a line to follow through them (`guided` in field.js).
+  let wound = 0, then = 0; const arrow = createArrow();
   function guide(rules) {
-    const { him } = rules, dt = clamp(rules.time - then, 0, 0.1); then = rules.time; if (!him || rules.done) { own.uBend.value.w = own.uWound.value = bright = wound = 0; return; } const ease = (rate) => 1 - exp(-rate * dt);
-    const to = rules.lead(him), q = within(weaves, him.x, him.z), winds = rules.next === weaves && q.along > -14, on = winds && q.along > -3.5 && abs(q.across) < 2.2; let turn = wrap(Math.atan2(to.x - him.x, to.z - him.z) - him.heading);
-    if (abs(turn) > 2.5 && turn * bend < 0) turn = -turn; bend += (clamp(turn, -2.3, 2.3) - bend) * ease(9); bright += ((on ? 0 : 1) - bright) * ease(6); wound += ((winds ? 1 : 0) - wound) * ease(5); const fast = smoothstep(abs(him.v), 1, 7);
-    own.uLead.value.set(him.x - origin.x, him.z - origin.z, sin(him.heading), cos(him.heading)); own.uBend.value.set(bend, lerp(4.3, 5.0, fast), lerp(1.0, 1.5, fast), bright < 0.01 ? 0 : bright);
+    const { him } = rules, dt = clamp(rules.time - then, 0, 0.1); then = rules.time; if (!him || rules.done) { arrow.off(); own.uWound.value = wound = 0; return; }
+    const q = within(weaves, him.x, him.z), winds = rules.next === weaves && q.along > -14, on = winds && q.along > -3.5 && abs(q.across) < 2.2; arrow.point(him, rules.lead(him), dt, on ? 0 : 1); wound += ((winds ? 1 : 0) - wound) * (1 - exp(-5 * dt));
     own.uWind.value.set(weaves.x - origin.x, weaves.z - origin.z, weaves.s, weaves.c); own.uWinds.value.set(weaves.to, POLES.apart, rules.winding, q.along); own.uWound.value = wound < 0.01 ? 0 : wound;
   }
   // Petals for what has just happened.
   group.cheer = (e, t) => {
     if (e.type === 'clear') confetti.throwUp(e.x, e.y - 0.5, e.z, t, e.neat ? 26 + 6 * e.times : 10 + 4 * e.times, 0.8); else if (e.type === 'done') for (let i = 0; i < 6; i++) { const p = spot(FINISH, 1 + i, i % 2 ? 1.6 : -1.6); confetti.throwUp(p.x, height(p.x, p.z) + 1, p.z, t + i * 0.25, 70, 1.6, 1.3); }
   };
-  group.hide = () => { group.visible = false; own.uBend.value.w = own.uWound.value = bright = wound = bend = then = 0; cast.off(); own.uRing.value.z = 0; confetti.clear(); };
+  group.hide = () => { group.visible = false; arrow.off(); own.uWound.value = wound = then = 0; cast.off(); own.uRing.value.z = 0; confetti.clear(); };
   return group;
 }

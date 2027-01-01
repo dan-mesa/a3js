@@ -34,7 +34,7 @@ export function createGame(stage) {
   const block = (x, z, r) => { if (play) return play.block(x, z, r, true); let out = trees(x, z, r); for (const h of lying) { const w = walls(h, x, z, r); if (w && (!out || w.gap > out.gap)) out = w; } return out; };
   const him = new Runner({ ground: height, slope, block, deep }), press = new Press(renderer), parting = new Parting(renderer);
   const down = new Set(), mouse = { x: 0, y: 0 }; let leap = false, late = 0, sun = 1, time = 0;
-  const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();
+  const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0, up: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();
   const game = { him, world, view, events: [], glow: 0, get play() { return play; }, get kind() { return kind; }, started: false, onStart: null, onPass: null, asking: false, hollow: 0, get logs() { return lying; }, get passing() { return !!pass; }, level: null, levels: LIGHTER, lighten: (level) => lighten(level) };
 
   function settle(heading) { Object.assign(view, { yaw: heading, dist: 2.7, y: height(him.x, him.z), wide: 0, lift: 0, turn: 0, tip: 0, idle: 9, fov: 40 }); late = 0; game.started = false; parting.off(); }
@@ -127,7 +127,7 @@ export function createGame(stage) {
     view.yaw += wrap(n.heading - view.yaw) * ease(lerp(n.speed < -0.1 ? 0.4 : 1.7, 3.6, fast), dt);
     if (sp > 0.4 && view.idle > 0.9) { view.turn *= Math.exp(-dt * 1.8); view.tip *= Math.exp(-dt * 1.8); }        // swings back behind him once he sets off
     view.dist += (lerp(2.5, 3.15, fast) - view.dist) * ease(1.5, dt); view.fov += (lerp(40, 50, fast) - view.fov) * ease(1.5, dt);
-    view.y += (n.ground - view.y) * ease(lerp(6, 10, fast), dt); view.lift += (n.high - view.lift) * ease(7, dt); view.deep += (him.deep - view.deep) * ease(1.2, dt); view.wide += ((kind?.wide ?? 0) - view.wide) * ease(1, dt);
+    view.y += (n.ground - view.y) * ease(lerp(6, 10, fast), dt); view.lift += (n.high - view.lift) * ease(7, dt); view.deep += (him.deep - view.deep) * ease(1.2, dt); view.wide += ((kind?.wide ?? 0) - view.wide) * ease(1, dt); view.up += ((kind?.up ?? 0) * (play?.sky ?? 1) - view.up) * ease(1.5, dt);      // `up` tips the lens towards the sky
   }
 
   // ---- drawing -------------------------------------------------------------------------
@@ -135,12 +135,12 @@ export function createGame(stage) {
     if (centreOn(him.x, him.z)) press.off();                                      // the drawing origin has hopped after him; nothing seen should change
     parting.show();
     const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), ox = origin.x, oz = origin.z, mid = -0.08, cx = n.x + Math.sin(n.heading) * mid, cz = n.z + Math.cos(n.heading) * mid;
-    const yaw = view.yaw + view.turn, tip = 0.245 + view.tip + 0.26 * view.deep + 0.05 * view.wide, narrow = clamp((1.15 - camera.aspect) / 0.65, 0, 1), d = (view.dist + 0.45 * view.deep + 0.7 * view.wide) * (1 + 0.12 * narrow); // over tall grass it looks down on him from higher and farther back
+    const yaw = view.yaw + view.turn, tip = 0.245 + view.tip + 0.26 * view.deep + 0.05 * view.wide - 0.10 * view.up, narrow = clamp((1.15 - camera.aspect) / 0.65, 0, 1), d = (view.dist + 0.45 * view.deep + 0.7 * view.wide) * (1 + 0.12 * narrow); // over tall grass it looks down on him from higher and farther back
     at.set(cx, view.y + 0.46 + view.lift * 0.55, cz); eye.set(at.x - Math.sin(yaw) * Math.cos(tip) * d, at.y + Math.sin(tip) * d, at.z - Math.cos(yaw) * Math.cos(tip) * d);
     if (pass && !pass.out) eye.copy(pass.eye);                                    // left standing at the way in
     eye.y = Math.max(eye.y, height(eye.x, eye.z) + 0.34 + (TALL - 0.05) * deep(eye.x, eye.z));
     camera.position.set(eye.x - ox, eye.y, eye.z - oz); const ahead = 0.9 * (1 - Math.min(1, Math.abs(view.turn)));
-    look.set(at.x + Math.sin(yaw) * ahead - ox, at.y + 0.10 + 0.08 * view.deep, at.z + Math.cos(yaw) * ahead - oz); stage.setLens(view.fov + 5 * view.deep + 15 * narrow); camera.lookAt(look); camera.updateMatrixWorld();   // held upright, a phone needs a wider lens to see the land around him
+    look.set(at.x + Math.sin(yaw) * ahead - ox, at.y + 0.10 + 0.08 * view.deep + 0.42 * view.up, at.z + Math.cos(yaw) * ahead - oz); stage.setLens(view.fov + 5 * view.deep + 6 * view.up + 15 * narrow); camera.lookAt(look); camera.updateMatrixWorld();   // held upright, a phone needs a wider lens to see the land around him
     stage.followPose(n.heading, (x, z) => height(x + ox, z + oz), { x: n.tiltX, z: n.tiltZ });
     const inside = light(lying[0], cx, cz), dark = game.hollow = 1 - inside.sky; if (dark > 0.02) RIG.uDeep.value.set(n.ground + lerp(-0.3, 2.1, dark), 1.2); else RIG.uDeep.value.set(n.ground + TALL * him.deep, TALL * him.deep);
     U.uDogShade.value = 1 - 0.85 * smoothstep(n.high, 0, 0.8);
