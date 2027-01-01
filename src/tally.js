@@ -4,14 +4,12 @@ import * as THREE from 'three';
 import { origin, height } from './terrain.js';
 import { nearest } from './hollow.js';
 import { GAMES } from './games.js';
+import { award } from './prizes.js';
 
 const { sin, cos, hypot, min, max, PI } = Math, clamp = (x, a, b) => min(b, max(a, x));
 const $ = (id) => document.getElementById(id), number = (n) => n.toLocaleString('en');
 const WIDE = 130; // metres from the middle of the map to its edge, in the meadow
 const GOLD = '#ffc94d', NAMES = Object.keys(GAMES);
-
-// The best round of each game played in this browser. Some browsers refuse to keep anything, and then there is just no best.
-const recall = (at) => { try { return JSON.parse(localStorage.getItem(at)); } catch { return null; } }, keep = (at, best) => { try { localStorage.setItem(at, JSON.stringify(best)); } catch {} };
 
 export function createTally() {
   const map = $('map'), g = map.getContext('2d'), mark = $('mark'), pops = $('pops'), card = $('card'), at = new THREE.Vector3(), shown = {};
@@ -45,10 +43,10 @@ export function createTally() {
   }
   function showCard(rules) {
     $('brief').classList.add('gone'); const T = rules.tally;
-    const was = recall(on.keep), best = !was || T.score > was.score; if (best) keep(on.keep, { score: T.score, time: T.time });
+    const { was, best, better } = award(NAMES.find((n) => GAMES[n] === on), T);
     card.className = `card ${T.rosette.toLowerCase()}`; $('won').textContent = `${T.rosette} rosette`; $('took').textContent = on.board.took(rules); $('rerun').textContent = on.again;
     $('parts').innerHTML = on.board.parts(rules).map(([k, n]) => `<dt>${k}</dt><dd>${number(n)}</dd>`).join('');
-    $('sum').textContent = number(T.score); $('best').textContent = best ? (was ? `Your best yet. It was ${number(was.score)}.` : 'Your first round. That is the one to beat.') : `Your best is ${number(was.score)}.`; card.hidden = false; rested = false; off = 0;
+    $('sum').textContent = number(T.score); $('best').textContent = best ? (was ? `Your best yet. It was ${number(was.score)}.` : 'Your first round. That is the one to beat.') : `Your best is ${number(was.score)}.`; if (better) $('best').textContent += ' The rosette now hangs on its signpost.'; card.hidden = false; rested = false; off = 0;
   }
 
   return {

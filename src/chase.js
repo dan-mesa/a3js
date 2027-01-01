@@ -12,7 +12,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils, { sin, cos, hypot, abs, max
 
 // ---- where ------------------------------------------------------------------------
 // It goes round LAND, over woods and tall grass that he has to find a way past. Every chase takes its own way.
-export const WAY = lay(3034.5, -625.6, 2.43, 'kite');               // the log he comes out of, and can leave by
+export const WAY = { ...lay(3034.5, -625.6, 2.43, 'kite'), alone: true };   // the log he comes out of, and can leave by. No kite flies over it here, so that there is only one to chase
 const LAND = { x: 3090, z: -690, from: 45, to: 105 };
 const START = spot(WAY, LOG.half + 17);                             // where the kite is waiting
 

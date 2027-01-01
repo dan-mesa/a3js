@@ -92,9 +92,12 @@ the end he went in by, as does escape or the cross. In the middle of a round onl
 Logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near. The first, in sight of the start, leads to the sheep, and neighbours lead to different games. Three things lead to them: the compass in the corner points to the nearest for each game
 and says how far it is, a kite in the shape of a sheep, a hurdle or a diamond flies over each, and bleating, barking or flapping can be heard from inside when he is close.
 
+The best rosette he has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
+
 - `src/hollow.js` is where they lie, what their walls stop, and how much light gets in; it draws nothing. `HOME` is the first, in sight of `OPEN`, where the game begins. `CELL` sets how far apart the rest are, `LEADS` which games they lead to, and `fits` what ground will do.
   Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
 - `src/log.js` draws the log at three levels of detail, its ivy and signposts, and the kite, which flies higher and larger the farther off he is.
+- `src/prizes.js` keeps the best round and the best rosette of each game in the browser. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
 - `src/games.js` lists the games: the rules and scenery of each, its name, and what it puts on the screen. The top of the file says what a new one needs.
 - In `src/game.js`, `mindLog` notices him going in, `led` walks him through while the camera waits outside, and `emerge` brings him out at the other end.
 

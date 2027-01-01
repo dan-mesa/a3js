@@ -11,6 +11,7 @@ import { createTouch } from './touch.js';
 import { GAMES } from './games.js';
 import { LOG, OPEN, nearest, within, spot, walls, light } from './hollow.js';
 import { createLogs } from './log.js';
+import { rosette } from './prizes.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -69,7 +70,7 @@ export function createGame(stage) {
   game.end = () => { clear(); emerge(came.h, -came.to); game.started = true; };
   function clear() { play?.end(); scene?.hide(); play = scene = kind = null; }
   game.enter = () => {
-    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches); world.group.add(logs); } begin(); lying = nearest(him.x, him.z, 2).map((n) => n.h); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
+    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); } begin(); lying = nearest(him.x, him.z, 2).map((n) => n.h); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
     stage.dog.far = 0.42; stage.post.blur = 0; stage.post.fade = 1; U.uFill.value.setRGB(0, 0, 0); if (matchMedia(HANDHELD).matches) lighten(game.level ?? 1); game.draw(0);
     parting.step(DT, him, 1); parting.off();                                       // so the GPU has it ready before he reaches tall grass
     if (game.level !== null && !game.timed) { game.timed = true; const ms = stage.timeFrame(() => game.draw(0)) / LIGHTER[game.level].cost, fits = LIGHTER.findIndex((l) => ms * l.cost < AIM_MS); lighten(fits < 0 ? LIGHTER.length - 1 : fits); game.draw(0); }
