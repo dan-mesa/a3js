@@ -11,6 +11,7 @@ import { FOLD, WAY as FOLD_WAY } from './herd.js';
 import { RING, WAY as RING_WAY } from './ring.js';
 import { WAY as KITE_WAY } from './chase.js';
 import { WAY as THROW_WAY } from './throw.js';
+import { WAY as BRAMBLE_WAY } from './search.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 let seed = 23; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -152,7 +153,7 @@ function growTree({ H, W, low, shrub }) {
 
 // Nothing grows on the sheepfold, the show ring or the field where discs are thrown, or on the hollow logs and the ways in.
 const besideLog = (h, x, z) => { const { along, across } = within(h, x, z); return Math.abs(along) < 13 && Math.abs(across) < 5.5; };
-const clearHere = (x, z) => Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && Math.hypot(x - RING.x, z - RING.z) > RING.r + 3 && !besideLog(FOLD_WAY, x, z) && !besideLog(RING_WAY, x, z) && !besideLog(KITE_WAY, x, z) && Math.hypot(x - CUT.x, z - CUT.z) > CUT.r - 2 && !besideLog(THROW_WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
+const clearHere = (x, z) => Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && Math.hypot(x - RING.x, z - RING.z) > RING.r + 3 && !besideLog(FOLD_WAY, x, z) && !besideLog(RING_WAY, x, z) && !besideLog(KITE_WAY, x, z) && Math.hypot(x - CUT.x, z - CUT.z) > CUT.r - 2 && !besideLog(THROW_WAY, x, z) && !besideLog(BRAMBLE_WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
 const CHUNK = 72, SPACE = 8;    // trees are looked up in squares of CHUNK metres, at most one tree every SPACE metres
 class Trees {
   constructor(renderer) {

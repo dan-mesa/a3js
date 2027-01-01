@@ -69,7 +69,7 @@ export function createTally() {
       }
       if (cardAt > 0 && (cardAt -= dt) <= 0) showCard(play);
       set('score', number(T.score)); set('count', board.count(play)); set('time', board.clock(T.time)); if (bump) { bump = 0; const s = $('score'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); }
-      const chain = board.chain(play); $('chain').classList.toggle('on', !!chain); if (chain) { set('times', chain.text); $('chain').classList.toggle('lasting', chain.left === undefined); $('left').style.transform = `scaleX(${clamp(chain.left ?? 1, 0, 1).toFixed(3)})`; }
+      const chain = board.chain(play); $('chain').classList.toggle('on', !!chain); if (chain) { set('times', chain.text); $('chain').classList.toggle('lasting', chain.left === undefined); $('chain').classList.toggle('tell', !!chain.tell); $('left').style.transform = `scaleX(${clamp(chain.left ?? 1, 0, 1).toFixed(3)})`; }
       drawMap(play, him, view.yaw + view.turn); placeMark(play, him, camera);
     },
   };

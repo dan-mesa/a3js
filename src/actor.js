@@ -274,7 +274,7 @@ export class Actor {
 export const CARRY_JAW = 0.17, BITE_JAW = 0.02;
 
 // How the toy ends up lying across his mouth, seen from his own head; how hard he tosses it down; and which way it faces once it lands.
-const UP = V(0, 1, 0), CARRY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 1.05, 0, 'YXZ')), TOSS = 0.62, LANDS = 0.45;
+export const UP = V(0, 1, 0), CARRY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 1.05, 0, 'YXZ')), TOSS = 0.62, LANDS = 0.45;
 const HEAD_AIM = V(...headToWorld([0, 0.01, 0.06]));
 export const pawAt = (list, t, out, trot) => {
   let i = list.length - 1; while (i > 0 && t < list[i].t0) i--;

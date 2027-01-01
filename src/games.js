@@ -13,9 +13,11 @@ import { Chase, BOWS, ROSETTES as KITE_ROSETTES } from './chase.js';
 import { createKite } from './kite.js';
 import { Throw, COUNT as DISCS, ROSETTES as THROW_ROSETTES } from './throw.js';
 import { createThrow } from './disc.js';
-import { woods, deep, height } from './terrain.js';
+import { Search, WAY as LAIR, WIND, THINGS as FINDS, ROSETTES as BRAMBLE_ROSETTES } from './search.js';
+import { createWool } from './wool.js';
+import { woods, deep, height, GROWN } from './terrain.js';
 
-const { min, max } = Math, CREAM = '#fffdf4', GOLD = '#ffc94d';
+const { min, max, PI } = Math, CREAM = '#fffdf4', GOLD = '#ffc94d';
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, tenths = (t) => { const n = Math.floor(t * 10 + 1e-6); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, '0')}.${n % 10}`; };
 const SHEEP = { black: 'The black sheep! ', lamb: 'A lamb! ', ewe: '' };
 // Woods and tall grass, for the map: what grows in each square of PLOT metres, remembered.
@@ -105,6 +107,29 @@ export const GAMES = {
       says: (e) => (e.type === 'clear' ? { text: `${e.neat ? 'Sky high! ' : ''}${e.metres} m  +${e.points}`, big: e.neat || e.times > 2 } : e.type === 'missed' ? { text: 'Down it goes', bad: true } : null),
       took: ({ tally: T }) => (T.caught ? `${T.caught} of ${DISCS} caught, the longest at ${T.farthest} m` : 'Not one caught this time'),
       parts: ({ tally: T }) => [['Metres flown', T.parts.long], ['High catches', T.parts.high], [`In a row${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row]],
+    },
+  },
+  bramble: {
+    Rules: Search, scenery: createWool, name: 'Lost Bramble', lead: 'Lost Bramble', stop: 'Stop looking', again: 'Look again', keep: 'dog-in-a-field.bramble', rosettes: BRAMBLE_ROSETTES, wide: 0.8,
+    icon: '<path d="M12 7.400c2.700 0 4 1.700 4 4.300 0 3.500-1.800 8.100-4 8.100s-4-4.600-4-8.100c0-2.600 1.300-4.300 4-4.300z" /><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" d="M8.300 6.600C5.400 4.200 2.100 6.300 2.200 9.700c.1 2.900 2.800 4.200 4.300 2.800 1.100-1 .6-2.700-.7-2.700M15.700 6.600c2.900-2.400 6.200-.3 6.100 3.100-.1 2.900-2.800 4.200-4.300 2.800-1.100-1-.6-2.700.7-2.700" />',
+    prompt: true,
+    brief: 'Bramble is lost in the tall grass. Follow the blue wisps of his scent into the wind. If he loses it, try left or right, across the wind, or jump to catch it from farther off.',
+    call: () => ({ type: 'squeak', rate: 0.92 + Math.random() * 0.16, gain: 0.7 }),
+    board: {
+      reach: 46, clock: minutes, count: ({ tally: T }) => `${T.found} of ${FINDS} found`,
+      chain: (search) => { const text = search.word; return text ? { left: search.keen, text, tell: true } : null; },
+      goal: () => ({ x: 0, z: 0, high: 0, near: Infinity, lined: false }),                                          // finding it is the game, so nothing marks the spot
+      // The tall grass, the way he has been, blue where he had the scent, and the wind blowing across it all.
+      draw(search, { g, R, k, place, dot, hole, him }) {
+        g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, PI * 2); g.clip(); const [gx, gy] = place(GROWN.x, GROWN.z, true); g.beginPath(); g.arc(gx, gy, (GROWN.r - 4) * k, 0, PI * 2); g.fillStyle = 'rgb(214 186 96 / 0.34)'; g.fill();
+        const [ox, oy] = place(him.x, him.z, true), [wx, wy] = place(him.x + WIND.x, him.z + WIND.z, true), a = Math.atan2(wy - oy, wx - ox); g.save(); g.translate(R, R); g.rotate(a); g.strokeStyle = 'rgb(255 255 255 / 0.5)'; g.lineWidth = 1.5; g.lineCap = 'round';
+        for (let i = 0; i < 5; i++) { const x = (((search.time * 13 + i * 31) % (R * 2)) - R), y = ((i * 2 + 2) % 5 - 2) * R * 0.36; g.beginPath(); g.moveTo(x - 11, y); g.lineTo(x, y); g.moveTo(x - 3.5, y - 3); g.lineTo(x, y); g.lineTo(x - 3.5, y + 3); g.stroke(); } g.restore();
+        g.lineCap = 'round'; search.trail.forEach((p, i, all) => { if (!i) return; const q = all[i - 1], [x0, y0] = place(q.x, q.z, true), [x1, y1] = place(p.x, p.z, true); g.strokeStyle = p.s ? `rgb(120 205 255 / ${(0.55 + 0.45 * p.s).toFixed(2)})` : 'rgb(255 253 244 / 0.38)'; g.lineWidth = p.s ? 2 + 3 * p.s : 1.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }); g.restore();
+        hole(LAIR, 3.5); for (const p of search.finds) { const [x, y, away] = place(p.x, p.z); if (!away) dot(x, y, 3.4, '#4f86bd', CREAM); }
+      },
+      says: (e) => (e.type === 'clear' ? { text: `${e.ram ? 'Bramble! ' : 'Wool! '}+${e.points}`, big: true } : e.type === 'cold' ? { text: 'Lost the scent', bad: true } : null),
+      took: ({ tally: T }) => `Bramble found in ${minutes(T.time)}, ${T.lost ? `scent lost ${T.lost === 1 ? 'once' : `${T.lost} times`}` : 'scent never lost'}`,
+      parts: ({ tally: T }) => [['Wool and Bramble found', T.parts.found], [`Kept the scent${T.best > 1 ? `, ${T.best} in a row` : ''}`, T.parts.row], ['Time to spare', T.parts.time]],
     },
   },
 };

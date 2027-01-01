@@ -98,6 +98,8 @@ onmessage = ({ data: { duration, events, track, step, takes = false } }) => {
     baa: (e) => bleat(e, 172 + rand() * 40, 0.62 + rand() * 0.24, 7.2 + rand() * 1.6, 1), maa: (e) => bleat(e, 385 + rand() * 80, 0.36 + rand() * 0.14, 9.5 + rand() * 2, 1.42),
     // A small bell for each one home: meadow.js plays it higher every time.
     chime: (e) => { const to = [1, 1, 0, 0]; for (const [k, g, d] of [[1, 1, 0.95], [2, 0.42, 0.62], [3.01, 0.22, 0.36], [4.17, 0.12, 0.22], [5.43, 0.07, 0.14]]) tone(to, e.t, { f: 523.25 * k, a: 0.003, d, gain: 0.115 * g * e.gain }); hiss(to, e.t, { a: 0.001, d: 0.012, f: 4200, gain: 0.05 }); },
+    // One quick sniff: drawn in sharply, with a little let go.
+    sniff: takes ? (e) => { const to = [1, 1, 0, 0]; hiss(to, e.t, { a: 0.025, d: 0.045, f: 1400 + rand() * 250, f2: 2700, q: 1.3, gain: 0.34 * e.gain }); hiss(to, e.t + 0.085, { a: 0.02, d: 0.045, f: 800, f2: 500, q: 0.9, gain: 0.11 * e.gain }); } : MAKE.sniff,
     // Cloth cracking in the wind: a few quick, uneven slaps.
     flap: (e) => { const to = [1, 1, 0, 0]; let t = e.t; for (let i = 0; i < 4; i++) { const g = (0.55 + rand() * 0.45) * (1 - i * 0.16); hiss(to, t, { a: 0.003, d: 0.030 + rand() * 0.02, f: 900 + rand() * 500, f2: 420, q: 0.7, gain: 0.34 * g * e.gain }); hiss(to, t + 0.004, { a: 0.002, d: 0.014, f: 3600, gain: 0.07 * g * e.gain }); t += 0.055 + rand() * 0.045; } },
     // A disc thrown: the arm clacks against its stop, and the disc hums away, fluttering as it spins.

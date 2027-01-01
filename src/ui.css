@@ -73,6 +73,9 @@ svg { fill: currentColor; display: block; }
 .chain { opacity: 0; transition: opacity 0.25s; color: #ffd873; font-size: 14px; }
 .chain.on { opacity: 1; }
 .chain.lasting > i { display: none; }
+/* When it says what to do, it has to be easy to read over bright grass. */
+.tally .chain.tell { width: max-content; margin-left: -4px; padding: 7px 12px 8px; border-radius: 12px; font-size: 15px; text-shadow: none; background: rgb(22 26 14 / 0.62); }
+.chain.tell > i { width: 100%; min-width: 110px; }
 .chain > i { display: block; width: 92px; height: 4px; margin-top: 6px; border-radius: 2px; overflow: hidden; background: rgb(22 26 14 / 0.45); }
 .chain > i > i { display: block; height: 100%; border-radius: 2px; background: #ffc94d; transform-origin: left; }
 /* The name of the place, as he comes out into it. */
