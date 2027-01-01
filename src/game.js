@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U } from './shared.js';
 import { FUR, RIG } from './rig.js';
 import { Press, spring } from './tread.js';
-import { Runner, DT } from './runner.js';
+import { Runner, DT, PACE } from './runner.js';
 import { createWorld } from './world.js';
 import { height, slope, origin, centreOn, deep, TALL } from './terrain.js';
 import { Parting } from './parting.js';
@@ -107,7 +107,7 @@ export function createGame(stage) {
   };
   function asked() {
     const jump = leap, steered = touch.read(); leap = false; if (steered) return { ...steered, jump };
-    const back = down.has('down'); return { forward: down.has('up') && !back ? 1 : 0, back, turn: (down.has('left') ? 1 : 0) - (down.has('right') ? 1 : 0), jump, dash: down.has('dash') };
+    const back = down.has('down'); return { forward: down.has('up') && !back ? 1 : 0, back, turn: (down.has('left') ? 1 : 0) - (down.has('right') ? 1 : 0), jump, dash: down.has('dash'), sprint: !play && down.has('dash') };      // in the meadow shift is a sprint; in a game it means what the game says
   }
 
   // ---- time -------------------------------------------------------------------------
@@ -125,11 +125,11 @@ export function createGame(stage) {
     if (game.level !== null && thin !== LIGHTER[game.level].grass) { const to = LIGHTER[game.level].grass; world.thin(thin = to < thin ? Math.max(to, thin - dt * 0.25) : Math.min(to, thin + dt * 0.25)); }
   };
   function follow(dt) {
-    const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), sp = Math.abs(n.speed), fast = smoothstep(sp, 1, 7);
+    const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), sp = Math.abs(n.speed), fast = smoothstep(sp, 1, 7), flat = smoothstep(sp, PACE.run, PACE.sprint);
     view.idle = view.dragging || touch.looking ? 0 : view.idle + dt; if (pass) { view.turn *= Math.exp(-dt * 4); view.tip *= Math.exp(-dt * 4); } else if (play?.face && sp < 0.4 && view.idle > 0.5) view.turn += wrap(play.face - view.turn) * ease(1.6, dt);      // a game may bring the lens round to look at him
     view.yaw += wrap(n.heading - view.yaw) * ease(lerp(n.speed < -0.1 ? 0.4 : 1.7, 3.6, fast), dt);
     if (sp > 0.4 && view.idle > 0.9) { view.turn *= Math.exp(-dt * 1.8); view.tip *= Math.exp(-dt * 1.8); }        // swings back behind him once he sets off
-    view.dist += (lerp(2.5, 3.15, fast) - view.dist) * ease(1.5, dt); view.fov += (lerp(40, 50, fast) - view.fov) * ease(1.5, dt);
+    view.dist += (lerp(2.5, 3.15, fast) + 0.35 * flat - view.dist) * ease(1.5, dt); view.fov += (lerp(40, 50, fast) + 8 * flat - view.fov) * ease(1.5, dt);
     view.y += (n.ground - view.y) * ease(lerp(6, 10, fast), dt); view.lift += (n.high - view.lift) * ease(7, dt); view.deep += (him.deep - view.deep) * ease(1.2, dt); view.wide += ((kind?.wide ?? 0) - view.wide) * ease(1, dt); view.up += ((kind?.up ?? 0) * (play?.sky ?? 1) - view.up) * ease(1.5, dt); view.peek += ((play?.peek ?? 0) - view.peek) * ease(5, dt);      // `peek` lifts the lens to look over the grass, and `up` tips the lens towards the sky
   }
 

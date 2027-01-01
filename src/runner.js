@@ -15,8 +15,8 @@ const soft = (x) => x * x * x * (x * (x * 6 - 15) + 10), toward = (x, to, up, do
 export const DT = 1 / 60;
 
 // ---- how fast ----------------------------------------------------------------
-// Metres per second. Hold forward and he walks; keep holding and he trots, then runs.
-export const PACE = { walk: 1.05, trot: 2.6, run: 7.2, back: -0.55 };
+// Metres per second. Hold forward and he walks; keep holding and he trots, then runs. Told to sprint, he does not wait to be warmed up.
+export const PACE = { walk: 1.05, trot: 2.6, run: 7.2, sprint: 11.5, back: -0.55 };
 const TROT_AFTER = 1.3, RUN_AFTER = 3.1;                                     // seconds of holding forward
 const GRAVITY = 10.5;
 const paceFor = (held) => (held < TROT_AFTER ? PACE.walk : held < RUN_AFTER ? PACE.trot : PACE.run);
@@ -26,7 +26,7 @@ const heldFor = (v) => (v > 3.2 ? RUN_AFTER : v > 1.5 ? TROT_AFTER : 0);      //
 // The walk and trot are the film's. Above about 3.5 m/s they give way to a gallop: hind feet, a long reach, front feet, then everything gathered.
 const runness = (v) => ss(3.3, 4.6, v);
 const stride = (v) => lerp(strideLength(v), 0.55 + 0.245 * v, runness(v));
-const share = (v) => lerp(duty(v), lerp(0.36, 0.25, ss(4, 7, v)), runness(v));
+const share = (v) => lerp(duty(v), lerp(0.36, 0.25, ss(4, 7, v)) * Math.min(1, stride(PACE.run) / stride(v)), runness(v));      // past a run a planted foot passes under no more ground than at one, or his legs would not reach
 const RUN_LAND = [0.48, 0.61, 0, 0.13];                                       // FL FR HL HR, as shares of a stride
 function footfalls(v, out) { const w = landing(v), r = runness(v); LEG_NAMES.forEach((n, i) => { out[i] = lerp(w[n], RUN_LAND[i], r); }); return out; }
 
@@ -87,20 +87,20 @@ export class Runner {
   }
   #plant(i) { const L = this.legs[i]; L.down = true; L.pos.y = this.ground(L.pos.x, L.pos.z); this.#print(L); }
 
-  // input: forward and turn (-1 to 1, left is positive), back, jump (true on the press), eye (where the camera is), most (as fast as he may go).
-  step({ forward = 0, turn = 0, back = false, jump = false, eye = null, most = Infinity }) {
+  // input: forward and turn (-1 to 1, left is positive), back, jump (true on the press), eye (where the camera is), sprint (flat out, while he goes forward), most (as fast as he may go).
+  step({ forward = 0, turn = 0, back = false, jump = false, eye = null, sprint = false, most = Infinity }) {
     const dt = DT; this.t += dt; this.was.set(this.now);
     // ---- what is asked of him ----------------------------------------------------
     const asked = forward > 0 || back || turn !== 0 || jump; this.idle = asked ? 0 : this.idle + dt;
     const sat = this.seat; this.seat = clamp(sat + (this.idle > 9 && !this.going ? dt / 1.0 : -dt / 0.42), 0, 1);
     if (sat < 0.8 && this.seat >= 0.8) this.#say('sit', 0.55); if (sat === 1 && this.seat < 1) this.#say('rise', 0.7);
     const free = this.seat < 0.4; let want = 0;
-    if (forward > 0 && free) { this.held += dt; want = Math.min(most, paceFor(this.held) * lerp(0.6, 1, forward)); }
+    if (forward > 0 && free) { this.held = sprint ? Math.max(this.held, RUN_AFTER) : this.held + dt; want = Math.min(most, (sprint ? PACE.sprint : paceFor(this.held)) * lerp(0.6, 1, forward)); }
     else { this.held = Math.min(this.held, heldFor(this.v)); if (back && this.v < 0.15) want = PACE.back; }
     // Tall grass slows him, makes him pick his feet up and carry his head clear of it.
     this.deep += (this.deepAt(this.x + Math.sin(this.heading) * 0.3, this.z + Math.cos(this.heading) * 0.3) - this.deep) * (1 - Math.exp(-dt * 4)); const D_ = this.deep; if (want > 0) want *= 1 - 0.15 * D_ * clamp(want / 4, 0.3, 1);
     const before = this.v, sp = Math.abs(this.v);
-    if (!this.air) this.v = toward(this.v, want, (this.v < 1.2 ? 2.6 : this.v < 2.7 ? 1.9 : 2.8) * dt, (back ? 7 : lerp(2.4, 4.6, clamp(sp / 7, 0, 1))) * dt);
+    if (!this.air) this.v = toward(this.v, want, (sprint ? 5.5 : this.v < 1.2 ? 2.6 : this.v < 2.7 ? 1.9 : 2.8) * dt, (sp > PACE.run && most < sp ? 14 : back ? 7 : lerp(2.4, 4.6, clamp(sp / 7, 0, 1))) * dt);      // held back at a sprint, as in a log, he pulls up hard
     const v = this.v, speed = Math.abs(v), k = trotness(speed), r = runness(speed);
     const pivoting = turn !== 0 && speed < 0.2 && !want && free;
     const spin = (free ? turn : 0) * (pivoting ? 2.1 : lerp(2.1, 1.35, clamp(speed / 7, 0, 1))) * (v < -0.1 ? -0.6 : 1) * (this.air ? 0.35 : 1);

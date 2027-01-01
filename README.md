@@ -61,6 +61,7 @@ const performance = a.record(a.t, { toy });   // performance.show(seconds, pose)
 ## The game
 
 W A S D or the arrow keys move him, space jumps, dragging the mouse looks around, `m` mutes, escape leaves. Holding forward takes him from a walk to a trot to a run.
+In the meadow, holding shift as well makes him sprint. Inside a game shift does only what that game says, which so far is to run in the picnic.
 On a touch screen a stick appears under the first finger down: push up to go, sideways to turn, down to back up. A quick tap or the button jumps, and a second finger
 looks around him. Held sideways, the left half steers and the right half looks. `?game` opens it directly.
 
