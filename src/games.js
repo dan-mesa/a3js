@@ -3,10 +3,11 @@
 //
 // Rules are a class that takes { block } and has: on, running, events, way (the log he comes and goes by), logs (every log there), begin(), end(), step(him), block(x, z, r, him),
 // pace(him), lying (what presses the grass down), done, busy (whether leaving now would lose something) and tally: { score, time, rosette, best }.
+// `keep` is where prizes.js keeps the best round and rosette, and `rosettes` the least score for each rosette, best first: [['Gold', 5000], ...]. The rosette then hangs on the signposts by itself.
 // `prompt` is for a game where the clock starts soon: what to do is shown at once. Scenery is a function of (renderer, rules) that gives a group with show(rules, x, z, camera, glow, light), cheer(event, time) and hide().
-import { Herd, FOLD, WAY, COUNT, TOGETHER, MOST } from './herd.js';
+import { Herd, FOLD, WAY, COUNT, TOGETHER, MOST, ROSETTES as HERD_ROSETTES } from './herd.js';
 import { createFlock } from './sheep.js';
-import { Ring, ROUTE, BEGIN, FINISH, COUNT as THINGS, FAULT } from './ring.js';
+import { Ring, ROUTE, BEGIN, FINISH, COUNT as THINGS, FAULT, ROSETTES as RING_ROSETTES } from './ring.js';
 import { createCourse } from './hurdles.js';
 
 const { min, max } = Math, CREAM = '#fffdf4', GOLD = '#ffc94d';
@@ -16,7 +17,7 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 export const GAMES = {
   herd: {
-    Rules: Herd, scenery: createFlock, name: 'The Sheepfold', lead: 'Sheep to herd', stop: 'Stop herding', again: 'Herd again', keep: 'dog-in-a-field.herding', wide: 1,
+    Rules: Herd, scenery: createFlock, name: 'The Sheepfold', lead: 'Sheep to herd', stop: 'Stop herding', again: 'Herd again', keep: 'dog-in-a-field.herding', rosettes: HERD_ROSETTES, wide: 1,
     icon: '<path d="M8.6 5.6a3.3 3.3 0 0 1 5.2-.5 3.2 3.2 0 0 1 4.9 2 3.2 3.2 0 0 1 1.5 5.4 3 3 0 0 1-2.4 3.9v3a.9.9 0 0 1-1.8 0v-2.6a3.4 3.4 0 0 1-3.8.3v2.3a.9.9 0 0 1-1.8 0v-3a3 3 0 0 1-2.5-2.9c-2.3.6-4.9.1-5.3-1.7-.3-1.3.7-2 1.9-2.3C5 6.9 6.5 5.4 8.6 5.6z" />',
     brief: 'Ten sheep have strayed. Get behind them and drive them to the flags. <span class="if-keys">With a sheep between him and home, he barks and it runs.</span> Bring them in together for more points.',
     call: () => ({ type: Math.random() < 0.3 ? 'maa' : 'baa', rate: 0.9 + Math.random() * 0.2 }),       // what can be heard from the other end of the log
@@ -36,7 +37,7 @@ export const GAMES = {
     },
   },
   ring: {
-    Rules: Ring, scenery: createCourse, name: 'The Show Ring', lead: 'Show ring', stop: 'Leave the ring', again: 'Run again', keep: 'dog-in-a-field.ring', wide: 0.9,
+    Rules: Ring, scenery: createCourse, name: 'The Show Ring', lead: 'Show ring', stop: 'Leave the ring', again: 'Run again', keep: 'dog-in-a-field.ring', rosettes: RING_ROSETTES, wide: 0.9,
     icon: '<path d="M4 3.6a1 1 0 0 1 2 0v2.2h12V3.6a1 1 0 0 1 2 0V20a1 1 0 0 1-2 0v-2.4H6V20a1 1 0 0 1-2 0zM6 8v3h12V8zm0 5.2v2.3h12v-2.3z" />',
     prompt: true,
     brief: `Follow the gold arrow. Jump so that he is highest over the bar, and follow the gold line between the poles. Clean runs multiply your points. A knocked bar costs ${FAULT} seconds.`,

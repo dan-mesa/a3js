@@ -19,7 +19,7 @@ function n3(x, y, z, k = 0) {
 
 // ---- the log ---------------------------------------------------------------------------
 // Built lying along z, its middle at ground level. aK: what a point is made of, and how far the wind moves it. aC: a colour, or for bark and boards where on it the point is.
-const BARK = 0, ROT = 1, END = 2, PLAIN = 3, LEAF = 4, BOARD = 5, CAP = 6;
+const BARK = 0, ROT = 1, END = 2, PLAIN = 3, LEAF = 4, BOARD = 5, CAP = 6, ROSE = 7;
 const jag = (a, e) => 0.02 + 0.11 * n3(cos(a) * 2.5, sin(a) * 2.5, e * 9, 5) + 0.16 * n3(cos(a) * 8, sin(a) * 8, e * 9 + 3, 6) ** 2 + 0.12 * n3(cos(a) * 21, sin(a) * 21, e * 9 + 5, 8) ** 3;                       // how far the broken edge runs out
 const outside = (a, z) => { const c = cos(a), s = sin(a), foot = Math.exp(-(z + HALF) / 0.6); return OUTER + 0.07 * sin(2 * a + 0.8) + 0.10 * (n3(c * 1.6, s * 1.6, z * 0.55, 1) - 0.5) + 0.075 * (1 - abs(2 * n3(c * 7, s * 7, z * 0.8, 2) - 1)) + 0.03 * n3(c * 17, s * 17, z * 2.6, 3) + foot * (0.10 + 0.16 * max(0, sin(5 * a + 0.6))); };
 const insideR = (a, z) => HOLE - 0.03 + 0.07 * (n3(cos(a) * 2.2, sin(a) * 2.2, z * 0.7, 4) - 0.5) + 0.035 * n3(cos(a) * 11, sin(a) * 11, z * 0.9, 7);
@@ -50,6 +50,14 @@ function buildLog({ round, long, leaves }) {
   // The signposts.
   const box = (c, size, turn, k, tint) => { const q = (x, y, z) => V(cos(turn) * x + sin(turn) * z, y, -sin(turn) * x + cos(turn) * z), [X, Y, Z] = size; for (const [n, u, v] of [[[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]]]) { const o = pos.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = [0, 1, 2].map((d) => (n[d] + u[d] * i + v[d] * j)); put(q(p[0] * X, p[1] * Y, p[2] * Z).add(c), q(...n), abs(n[2]) ? k : PLAIN, abs(n[2]) && k === BOARD ? [i * X / Y, j, 0] : tint); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); } };
   for (const e of [1, -1]) { const x = signSide(e), z = e * SIGN.along, turn = (e > 0 ? 0 : PI) + 0.16 * e; box(V(x, 0.42, z), [0.034, 0.62, 0.034], turn, PLAIN, [0.20, 0.145, 0.095]); box(V(x, 0.80, z).add(V(sin(turn) * 0.052, 0, cos(turn) * 0.052)), [0.33, 0.20, 0.018], turn, BOARD, [0.30, 0.215, 0.135]); }
+  // A rosette hangs by a ribbon from each board, clear of the post, and is the same from both sides, so he sees it as he runs up and as he comes out. aC: how far out from its middle, how far round, and which part.
+  for (const e of [1, -1]) {
+    const turn = (e > 0 ? 0 : PI) + 0.16 * e, X = V(cos(turn), 0, -sin(turn)), Z = V(sin(turn), 0, cos(turn)), hub = V(signSide(e), 0.435, e * SIGN.along).addScaledVector(X, 0.20).addScaledVector(Z, 0.052), n = round > 100 ? 96 : round > 60 ? 64 : 32, at = (x, y, z) => hub.clone().addScaledVector(X, x).addScaledVector(Z, z).add(V(0, y, 0));
+    for (const s of [1, -1]) for (const [part, r, pleats, deep, off] of [[0, 0.135, 16, 0.014, 0.008], [1, 0.096, 16, 0.010, 0.020], [2, 0.058, 0, 0, 0.032]])
+      sheet(part < 2 ? 3 : 2, n, (u, v) => { const a = v * TAU, R = r * u; return at(cos(a) * R, sin(a) * R, s * (off + deep * u * cos(a * pleats + part * PI) - (part < 2 ? 0 : 0.008 * u * u))); }, ROSE, (u, v) => [u, v, part], s, () => 0.05);
+    for (const s of [1, -1]) sheet(6, 2, (u, v) => at(s * (0.022 + 0.075 * u) + (v - 0.5) * 0.062, -0.05 - 0.215 * u + 0.022 * abs(v - 0.5) * 2 * u * -1, 0.006 * s * sin(u * 5)), ROSE, (u, v) => [u, v, 3], 1, (u) => 0.05 + 0.30 * u * u);
+    sheet(1, 1, (u, v) => at((v - 0.5) * 0.030, 0.175 - 0.10 * u, 0), ROSE, (u, v) => [u, v, 3], 1, (u) => 0.05 * u);
+  }
   // Ivy: strands that hang over each opening and creep along the top.
   const leaf = (p, n, size, sway) => { const spin = rand() * TAU, u = V(sin(spin), 0.4 * cos(spin * 1.7), cos(spin)).cross(n).normalize(), v = u.clone().cross(n).normalize(); if (v.y > 0) v.negate(); const g = some(0.7, 1.25), c = rand() < 0.10 ? [0.20 * g, 0.20 * g, 0.035] : [0.040 * g, 0.105 * g, 0.022 * g], o = pos.length / 3, N = n.clone().addScaledVector(u, some(-0.4, 0.4)).normalize();
     for (const [a, b, h] of [[0, 0, 0], [0.55, 0.35, 0.12], [0, 1, -0.06], [-0.55, 0.35, 0.12]]) put(p.clone().addScaledVector(u, a * size).addScaledVector(v, b * size).addScaledVector(n, h * size), N, LEAF, c, sway); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
@@ -75,17 +83,18 @@ vec2 hurdleMark(vec2 p, float e, float fat){
   float posts=max(abs(abs(p.x)-.80)-.095,abs(p.y+.06)-.78); posts=min(posts,max(abs(abs(p.x)-.80)-.22,abs(p.y+.80)-.07)); float post=smoothstep(e,-e,posts); return vec2(smoothstep(e,-e,bars)*(1.-post),post); }
 vec2 mark(vec2 p, float e, float fat){ return uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
 `;
-const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; uniform float uBare; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
+const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; uniform float uBare, uRose; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
 vec3 turned(vec3 v){ return vec3(uLie.y*v.x+uLie.x*v.z, v.y, uLie.y*v.z-uLie.x*v.x); }
 void main(){ vL=position; vC=aC; vK=aK.x; if(uBare>.5&&abs(position.z)>${f(SIGN.along - 0.25)}&&abs(position.x)>1.4){ gl_Position=vec4(2.,2.,2.,1.); return; }      // no signposts by a tunnel
+  if(uRose<.5&&aK.x>6.5){ gl_Position=vec4(2.,2.,2.,1.); return; }      // nothing won there yet
   vP=uAt+turned(position); vP.y+=uLie.z*position.z; vN=turned(normal); if(aK.y>0.) vP+=windAt(vP.xz)*aK.y*.35+vec3(sin(uTime*2.1+position.x*4.+aK.y*3.),0.,cos(uTime*1.7+position.x*5.))*aK.y*.035;
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
-const LOG_FRAG = /* glsl */ `varying vec3 vP, vN, vL, vC; varying float vK; uniform vec3 uSunIn; uniform vec2 uSee; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
+const LOG_FRAG = /* glsl */ `varying vec3 vP, vN, vL, vC; varying float vK; uniform vec3 uSunIn; uniform vec2 uSee; uniform float uRose; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
 float n2(vec2 p){ return vnoise(p)*.6+vnoise(p*2.3+5.)*.4; }
 float furrow(vec2 p){ float a=1.-abs(2.*vnoise(p*vec2(5.,1.1))-1.), b=1.-abs(2.*vnoise(p*vec2(11.,2.6)+3.)-1.); return a*.62+b*.38; }
 float plates(vec2 p){ p.x+=.10*vnoise(p*vec2(3.,2.)); float a=abs(2.*vnoise(p*vec2(7.5,.85))-1.), b=abs(2.*vnoise(p*vec2(13.,2.4)+3.)-1.), c=abs(2.*vnoise(p*vec2(5.,5.5)+11.)-1.); return smoothstep(.02,.42,a)*(.45+.55*smoothstep(.0,.40,b))*(.72+.28*smoothstep(.0,.22,c)); }  // long plates of bark with cracks between
 void main(){
-  vec3 to=vP-cameraPosition; float l=length(to); vec3 V=-to/l, N=normalize(vN); if(dot(N,V)<0.&&vK>3.5&&vK<4.5) N=-N;
+  vec3 to=vP-cameraPosition; float l=length(to); vec3 V=-to/l, N=normalize(vN); if(dot(N,V)<0.&&(vK>6.5||vK>3.5&&vK<4.5)) N=-N;
   // What stands between the lens and him, or right against the lens, dissolves.
   { vec3 h=vec3(uDog.x,uSee.x,uDog.y)-cameraPosition; float k=clamp(dot(to,h)/dot(h,h),0.,1.), o=length(to-h*k), gone=max(smoothstep(.70,.35,l), k<.88&&k>0.?smoothstep(.75,.38,o)*.93:0.);
     if(gone>0.&&fract(dot(floor(gl_FragCoord.xy),vec2(.754877,.569840)))<gone) discard; }
@@ -106,6 +115,12 @@ void main(){
   else if(vK<5.5){ float g=n2(vec2(vC.x*1.5+3.,vC.y*13.)); alb=mix(vec3(.24,.165,.098),vec3(.42,.305,.185),g); vec2 b=vec2(1.65,1.)-abs(vC.xy); alb*=.55+.45*smoothstep(0.,.10,min(b.x,b.y)); float wear=.82+.18*step(.30,g);
     vec2 s=mark((vC.xy-vec2(.38,.02))/.86,.02,.085); alb=mix(alb,vec3(.86,.82,.72)*wear,s.x*.96); alb=mix(alb,vec3(.045,.035,.030),s.y*.95);
     vec2 w=vC.xy-vec2(-1.02,0.); float shaft=max(abs(w.x-.10)-.22,abs(w.y)-.075), tip=max(abs(w.y)*.95+(-w.x-.36),w.x+.10); alb=mix(alb,vec3(.92,.62,.16)*wear,smoothstep(.02,-.02,min(shaft,tip))); }
+  else if(vK>6.5){                                                                                                 // satin, in the colours of the card (ui.css)
+    vec3 frill=uRose>2.5?vec3(.80,.43,.030):uRose>1.5?vec3(.50,.53,.57):vec3(.46,.175,.060), a=vec3(vC.y*6.2832,vC.x,0.); alb=frill;
+    if(vC.z<1.5) alb*=(.62+.38*smoothstep(.25,.95,vC.x))*(.80+.20*cos(a.x*16.+vC.z*3.1416));
+    else if(vC.z<2.5){ vec2 p=vec2(cos(a.x),sin(a.x))*vC.x; p.x=abs(p.x); alb=vec3(.86,.82,.72);                     // a paw on the button
+      float d=min(oval(p-vec2(0.,-.22),vec2(.34,.26)),min(oval(p-vec2(.17,.38),vec2(.13,.19)),oval(p-vec2(.47,.10),vec2(.12,.17)))); alb=mix(frill*.28,alb,smoothstep(-.03,.03,d)); alb=mix(alb,frill*.55,smoothstep(.86,.92,vC.x)); }
+    else alb*=.78-.18*step(abs(vC.y-.5),.12); gloss=.8; soft=.5; }
   else { alb=vec3(.60,.050,.030); vec2 c=vec2(vC.y*7.,vC.x*2.6+vC.z*3.), i=floor(c), o=fract(c)-.5-(vec2(hash21(i),hash21(i+7.))-.5)*.45; alb=mix(alb,vec3(.88,.84,.74),smoothstep(.24,.17,length(o*vec2(max(vC.x,.15)*1.1,1.)))*step(.10,vC.x)); alb=mix(vec3(.88,.84,.74),alb,smoothstep(.02,.10,abs(vC.x-.06)+vC.x)); gloss=.5; }
   float s=dot(N,uSunDir), sun=lit.x*treeShade(vP.xz)*sunThrough(vP,34.,.01,.004); if(vK<.5||vK>1.5) sun=treeShade(vP.xz)*sunThrough(vP,34.,.01,.004)*mix(lit.x,1.,max(step(1.52,length(vec2(vL.x,vL.y-${f(UP)}))),step(${f(HALF - 0.05)},abs(vL.z))));
   vec3 c=alb*(uSunCol*sun*occ*(soft>0.?sat(s*mix(1.,.72,soft)+.28*soft):sat(s))+ambient(N)*occ*lit.y*1.05);
@@ -142,10 +157,11 @@ void main(){ vec3 N=normalize(vN), alb; float a=1.;
   float s=dot(N,uSunDir); vec3 c=alb*(uSunCol*(max(sat(s),sat(-s)*.75)*.75+.22)+ambient(vec3(0.,.4,0.))); gl_FragColor=vec4(haze(c,cameraPosition+(vP-cameraPosition)*.35),1.); }`;   // let through less haze than the hills behind it
 
 // ---- drawn where they are wanted ------------------------------------------------------------------
-export function createLogs(phone = false) {
+// `won` gives the rosette to hang on a game's signposts: 0 for none, then bronze, silver and gold.
+export function createLogs(phone = false, won = () => 0) {
   const group = new THREE.Group(), fine = buildLog({ round: 144, long: 76, leaves: 1 }), middle = buildLog({ round: 80, long: 32, leaves: 0.6 }), plain = buildLog({ round: 44, long: 16, leaves: 0.3 }), kite = buildKite();
   const slots = [0, 1].map(() => {
-    const u = { uAt: { value: V() }, uLie: { value: V() }, uSunIn: { value: V() }, uKite: { value: V() }, uTie: { value: V() }, uSize: { value: 1 }, uMark: { value: 0 }, uBare: { value: 0 } };
+    const u = { uAt: { value: V() }, uLie: { value: V() }, uSunIn: { value: V() }, uKite: { value: V() }, uTie: { value: V() }, uSize: { value: 1 }, uMark: { value: 0 }, uBare: { value: 0 }, uRose: { value: 0 } };
     const log = new THREE.Mesh(plain, endless({ side: THREE.DoubleSide, uniforms: u, vertexShader: LOG_VERT, fragmentShader: LOG_FRAG })), fly = new THREE.Mesh(kite, endless({ side: THREE.DoubleSide, uniforms: u, vertexShader: KITE_VERT, fragmentShader: KITE_FRAG }));
     log.renderOrder = 1; fly.renderOrder = 7; fly.frustumCulled = false; group.add(log, fly); return { u, log, fly, at: null };
   });
@@ -154,7 +170,7 @@ export function createLogs(phone = false) {
     const free = slots.filter((s) => !logs.includes(s.at)); for (const h of logs) if (!slots.some((s) => s.at === h) && free.length) free.shift().at = h;       // each keeps its place while it is in sight
     for (const s of slots) {
       const h = s.at; s.log.visible = s.fly.visible = !!h && logs.includes(h); if (!s.log.visible) { s.at = null; continue; }
-      const { u, log } = s; s.fly.visible = !!h.game; u.uMark.value = MARKS[h.game] ?? 0; u.uBare.value = h.game ? 0 : 1; const d = hypot(h.x - x, h.z - z); u.uAt.value.set(h.x - origin.x, h.y, h.z - origin.z); u.uLie.value.set(h.s, h.c, h.tilt); u.uSunIn.value.set(h.sun.along, h.sun.across, h.sun.up); log.position.copy(u.uAt.value); log.geometry = d < 11 && !light ? fine : d < (light ? 13 : 32) ? middle : plain;
+      const { u, log } = s; s.fly.visible = !!h.game; u.uMark.value = MARKS[h.game] ?? 0; u.uBare.value = h.game ? 0 : 1; u.uRose.value = h.game ? won(h.game) : 0; const d = hypot(h.x - x, h.z - z); u.uAt.value.set(h.x - origin.x, h.y, h.z - origin.z); u.uLie.value.set(h.s, h.c, h.tilt); u.uSunIn.value.set(h.sun.along, h.sun.across, h.sun.up); log.position.copy(u.uAt.value); log.geometry = d < 11 && !light ? fine : d < (light ? 13 : 32) ? middle : plain;
       const w = (p) => V(u.uAt.value.x + h.c * p.x + h.s * p.z, h.y + p.y + h.tilt * p.z, u.uAt.value.z + h.c * p.z - h.s * p.x), tie = u.uTie.value.copy(w(TIE)), reach = 4 + 6 * smoothstep(d, 10, 60);
       const kx = tie.x + 0.8 * reach, kz = tie.z + 0.6 * reach, off = hypot(kx + origin.x - x, kz + origin.z - z); u.uSize.value = 1.05 * max(1, off / 32) ** 0.86; u.uKite.value.set(kx, max(h.y, height(x, z)) + 1.2 + clamp(off * 0.105, 3.2, 46) + 0.35 * sin(U.uTime.value * 0.8), kz);
     }
