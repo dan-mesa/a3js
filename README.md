@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run and a runaway kite to chase at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run, a runaway kite to chase and a lost toy to sniff out at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
 
 ```bash
 npm install
@@ -86,11 +86,11 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
 
 ### The hollow logs
 
-Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring or the runaway kite. Running back through it returns him to
-the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring` and `?kite` skip the walk.
+Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite or Lost Bramble. Running back through it returns him to
+the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite` and `?bramble` skip the walk.
 
 Logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near. The first, in sight of the start, leads to the sheep, and neighbours lead to different games. Three things lead to them: the compass in the corner points to the nearest for each game
-and says how far it is, a kite in the shape of a sheep, a hurdle or a diamond flies over each, and bleating, barking or flapping can be heard from inside when he is close.
+and says how far it is, a kite in the shape of a sheep, a hurdle, a diamond or a ram flies over each, and bleating, barking, flapping or squeaking can be heard from inside when he is close.
 
 The best rosette he has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
 
@@ -125,6 +125,20 @@ A bow is worth 200, and each in a row is worth more, up to ×5. A miss, or letti
   `lead` is where the arrow points: straight at the kite, but round woods. Tall grass is left to the player.
 - `src/kite.js` draws it, its tail and the ring. `up` in `src/games.js` and `sky` in `src/chase.js` tip the lens up to keep it in the picture.
 
+### Lost Bramble
+
+Bramble, his toy ram from the film, is lost in deep grass, and he finds him by nose. Scent drifts down the wind in a band that winds and widens, and shows as blue wisps when he is near enough to it.
+He follows it into the wind to a tuft of blue wool, then has to find the next band, three tufts in all, with Bramble at the end. Nothing points to the spot. As the scent gets stronger his nose goes down, his tail goes up and wags,
+his sniffs come quicker, and the words under the score say how warm he is, or what to do if he has lost it. The map keeps the way he has been, blue where there was scent, and the wind blows across it.
+Out of the scent, the way to find it is to go across the wind. A jump lifts his nose over the grass and shows wisps from farther off, and the longer he goes without, the farther off he can make them out.
+A tuft is worth 200 and Bramble 400. Each found without losing the scent for 5 seconds on the way adds 200 more than the last, and every second under 200 is worth 15.
+
+- `src/search.js` is the scent, the rules and the points, and draws nothing. `LEGS` is how far each thing lies from the last, `smell` how strong the scent is at a place, `winding` how the band winds (written again in `src/wool.js`; keep them alike),
+  `word` what the words say, and `SEEK` and `CLOSE` how fast he goes.
+- `src/wool.js` draws the wisps and the wool, and puts Bramble (`src/toy.js`) on the ground and then in his mouth.
+- The grass is thick there because of `GROWN` in `src/terrain.js`; `NEST` is the gap Bramble lies in. `deep` reads both, in JavaScript and in the shaders.
+- `nose`, `keen`, `hold` and `bite` in `src/runner.js` put his nose down, wag his tail, and close his mouth on something. Any game may use them.
+
 ### Herding
 
 Ten sheep are scattered within 46 metres of where he comes out, and he drives them home to a ring of flags.
@@ -149,3 +163,4 @@ so gathering a few first beats fetching them singly. Good barks and time to spar
 - `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.
 - `node tools/ring-check.mjs 12 0.12` runs 12 rounds of the show ring with a simple player whose jumps are up to 0.12 seconds out, and prints the same. Run it after changing anything in `src/ring.js`.
 - `node tools/chase-check.mjs 16 0.3` chases the kite 16 times with a simple player who leaps up to 0.3 seconds after the ring turns gold, and prints the same. Run it after changing anything in `src/chase.js`.
+- `node tools/search-check.mjs 12 0.25` looks for Bramble 12 times with a simple player who sees only what a person would and steers 0.25 seconds late, and prints the same. Run it after changing anything in `src/search.js`.

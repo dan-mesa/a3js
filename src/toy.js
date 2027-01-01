@@ -68,7 +68,7 @@ function build() {
 // How he hangs, squashes and lands. Shared by the picture and his shadow.
 const PLUSH = /* glsl */ `
 attribute vec3 aJoint; attribute vec2 aWho; attribute vec3 aPile;
-uniform mat3 uTurn; uniform vec4 uToy, uLimb[${LIMBS.length}]; uniform vec3 uFlop, uJaw, uSide; uniform float uSqueeze;
+uniform mat3 uTurn; uniform vec4 uToy, uLimb[${LIMBS.length}]; uniform vec3 uFlop, uJaw, uSide; uniform float uSqueeze, uFloor;
 const vec3 GRIP=${v3(GRIP)}, HEAD=${v3(HEAD)};
 vec3 spin(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void plush(inout vec3 p, inout vec3 n){
@@ -78,12 +78,12 @@ void plush(inout vec3 p, inout vec3 n){
   vec3 d=p-GRIP; float a=dot(d,uSide), h=dot(d,uJaw), w=exp(-a*a/.00075);
   p-=uJaw*h*w*uSqueeze; p+=(d-uJaw*h)*(1.-w)*uSqueeze*.26;            // pinched between his teeth, and plumper either side
   float z=p.z-GRIP.z; p+=uFlop*4.2*z*z/(1.+z*z*170.);                  // both ends sag
-  p=uToy.xyz+uTurn*p; n=uTurn*n; p.y=max(p.y,.002+.12*max(p.y,0.));    // flattened where he lies
+  p=uToy.xyz+uTurn*p; n=uTurn*n; p.y-=uFloor; p.y=uFloor+max(p.y,.002+.12*max(p.y,0.));    // flattened where he lies
 }`;
 
 export function createToy() {
   const group = new THREE.Group(), { out, index } = build(), m4 = new THREE.Matrix4(), size = { position: 3, normal: 3, aCol: 3, aPile: 3, aJoint: 3, aWho: 2 };
-  const own = { uTurn: { value: new THREE.Matrix3() }, uLimb: { value: LIMBS.map(() => new THREE.Vector4(0, 0, 0, 1)) }, uFlop: { value: V(0, 0, 0) }, uJaw: { value: V(0, 1, 0) }, uSide: { value: V(0, 0, 1) }, uSqueeze: { value: 0 } };
+  const own = { uTurn: { value: new THREE.Matrix3() }, uLimb: { value: LIMBS.map(() => new THREE.Vector4(0, 0, 0, 1)) }, uFlop: { value: V(0, 0, 0) }, uJaw: { value: V(0, 1, 0) }, uSide: { value: V(0, 0, 1) }, uSqueeze: { value: 0 }, uFloor: { value: 0 } };
   const solid = new THREE.BufferGeometry(); for (const k in out) solid.setAttribute(k, new THREE.Float32BufferAttribute(out[k], size[k])); solid.setIndex(index);
   const g = new THREE.InstancedBufferGeometry(); g.index = solid.index; for (const k in out) g.setAttribute(k, solid.attributes[k]);
   g.setAttribute('aShell', new THREE.InstancedBufferAttribute(new Float32Array(SHELLS).map((_, i) => i / (SHELLS - 1)), 1)); g.instanceCount = SHELLS;
@@ -91,7 +91,7 @@ export function createToy() {
     vertexShader: `attribute float aShell; attribute vec3 aCol; varying vec3 vL, vN, vP, vC, vG; varying float vS; varying mat3 vM; ${COMMON} ${PLUSH}
       void main(){ vL=position; vS=aShell; vC=aCol; vG=aPile; vec3 p=position+normal*aPile.x*(aShell-.25), n=normal; plush(p,n); vN=n; vP=p; vP.y-=aShell*aShell*aPile.x*.16; vM=uTurn;
         gl_Position=aPile.x<=0.&&aShell>0. ? vec4(2.,2.,2.,1.) : projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-    fragmentShader: `varying vec3 vL, vN, vP, vC, vG; varying float vS; varying mat3 vM; ${COMMON}
+    fragmentShader: `uniform float uFloor; varying vec3 vL, vN, vP, vC, vG; varying float vS; varying mat3 vM; ${COMMON}
       vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
       float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0,1);
         return mix(mix(mix(h33(i).x,h33(i+e.yxx).x,f.x),mix(h33(i+e.xyx).x,h33(i+e.yyx).x,f.x),f.y),mix(mix(h33(i+e.xxy).x,h33(i+e.yxy).x,f.x),mix(h33(i+e.xyy).x,h33(i+e.yyy).x,f.x),f.y),f.z); }
@@ -104,7 +104,7 @@ export function createToy() {
           N=normalize(N-vM*o*.95); occ=mix(.30,1.,sat(vS*.75+.25*coil+.1))*mix(.62,1.,smoothstep(.85,.25,r)); alb*=.82+.36*coil*vS; alb=mix(alb,alb*1.25+.02,smoothstep(.55,1.,vS));
         } else if(vG.x>0.){ float s=n3(vL*vec3(2100.)), t=n3(vL*260.); if(vS>0.&&s*.8+t*.25<vS*.8+.1) discard; occ=mix(.62,1.,vS); alb*=.86+.26*t; } // velour and felt
         else { occ=1.; shine=1.; }
-        float ground=mix(.35,1.,smoothstep(-.9,.5,N.y+max(vP.y-.06,0.)*8.)), sh=sunThrough(vP,42.,.022,.0022);
+        float ground=mix(.35,1.,smoothstep(-.9,.5,N.y+max(vP.y-uFloor-.06,0.)*8.)), sh=sunThrough(vP,42.,.022,.0022);
         float d=sat(dot(N,uSunDir)*.78+.22), rim=pow(1.-sat(dot(normalize(vN),V)),2.5)*pow(sat(dot(-V,uSunDir)*.6+.4),2.);
         vec3 c=alb*(uSunCol*d*sh*occ+(ambient(N)+fill(N))*occ*ground)+alb*uSunCol*(rim*1.5+.16*sat(dot(-V,uSunDir)))*sh*vS*(1.-shine);
         if(shine>0.){ vec3 R=reflect(-V,N); c+=.30*pow(sat(dot(R,normalize(vec3(.2,1.,.1)+V))),40.)*uSkyAmb*3.+uSunCol*pow(sat(dot(R,uSunDir)),120.)*sh*2.+ambient(R)*.05; }
@@ -114,9 +114,9 @@ export function createToy() {
   for (const m of [pile, dark]) { m.frustumCulled = false; group.add(m); }
   group.visible = false;
   const q = new THREE.Quaternion(), to = V(0, 0, 0);
-  // `head` is the turn of the head whose jaws hold him; it sets which way he is pinched.
-  group.show = ({ pos, rot, flop, squeeze }, head) => {
-    group.visible = true; U.uToy.value.set(pos.x, pos.y, pos.z, 0.05); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(rot)); own.uFlop.value.copy(flop); own.uSqueeze.value = squeeze;
+  // `floor` is the height of the ground under him. `head` is the turn of the head whose jaws hold him; it sets which way he is pinched.
+  group.show = ({ pos, rot, flop, squeeze }, head, floor = 0) => {
+    group.visible = true; own.uFloor.value = floor; U.uToy.value.set(pos.x, pos.y, pos.z, 0.05); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(rot)); own.uFlop.value.copy(flop); own.uSqueeze.value = squeeze;
     LIMBS.forEach((l, i) => { q.setFromUnitVectors(l.axis, to.copy(l.axis).addScaledVector(flop, l.give).normalize()); own.uLimb.value[i].set(q.x, q.y, q.z, q.w); });
     if (head) { q.copy(rot).invert().multiply(head); own.uJaw.value.set(0, 1, 0).applyQuaternion(q); own.uSide.value.set(1, 0, 0).applyQuaternion(q); }
   };

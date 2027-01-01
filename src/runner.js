@@ -6,7 +6,7 @@ import { BONES, BONE, LEG_NAMES } from './skeleton.js';
 import { headToWorld } from './anatomy.js';
 import { Pose, RIG, FUR, SHUT } from './rig.js';
 import { POSTURES, CONTROLS, solveBody, pawState } from './body.js';
-import { Spring, Coat, trotness, strideLength, duty, landing } from './actor.js';
+import { Spring, Coat, trotness, strideLength, duty, landing, CARRY_JAW, BITE_JAW } from './actor.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, TAU = Math.PI * 2;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -54,6 +54,8 @@ export class Runner {
   constructor({ ground, slope, block = () => null, deep = () => 0 }) { this.deepAt = deep; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(SIZE); this.was = new Float64Array(SIZE); this.place(0, 0, 0); }
   place(x, z, heading) {
     Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z) });
+    // What a game may ask of him, each 0 to 1: his nose to the ground, how keen he is (it shows in his tail), something held in his mouth, and a bite on it.
+    Object.assign(this, { nose: 0, keen: 0, hold: 0, bite: 0, whiff: 9 });
     this.prints = []; this.falls = footfalls(0, []); this.order = []; this.paws = LEG_NAMES.map(() => pawState()); this.events = [];
     this.smooth = new Spring(2.6, 1, CONTROLS.length); CONTROLS.forEach((k, i) => { this.smooth.x[i] = S[k]; });
     this.head = new Spring(1.4, 0.92, 2); this.tail = new Spring(1.9, 0.42, 2); this.push = new Spring(2.6, 1); this.dip = new Spring(2.7, 0.5, 2); this.coat = new Coat();
@@ -63,6 +65,8 @@ export class Runner {
   }
   // One bark, on top of whatever else he is doing.
   bark(gain = 1) { this.woof = 0; this.loud = gain; this.idle = 0; this.#say('bark', gain, { x: this.x + Math.sin(this.heading) * 0.4, z: this.z + Math.cos(this.heading) * 0.4 }); }
+  // One sniff.
+  sniff(gain = 1) { this.whiff = 0; this.#say('sniff', gain, { x: this.x + Math.sin(this.heading) * 0.4, z: this.z + Math.cos(this.heading) * 0.4 }); }
   // Something that can be heard, where and when it happened. See meadow.js.
   #say(type, gain = 1, p = this) { this.events.push({ type, gain, x: p.x, z: p.z, speed: Math.abs(this.v), deep: this.deep, at: this.t }); }
   // From his own frame (x to his left, z ahead) to the world, on the ground, and back.
@@ -158,6 +162,8 @@ export class Runner {
     const q = soft(this.squat); c.cy -= 0.035 * q; c.hy -= 0.075 * q; c.arch += 0.015 * q; c.np -= 0.15 * q;
     if (this.airy) { const e = this.airy, up = this.air ? along([[0, 0.055], [0.3, 0.045], [0.62, -0.015], [1, -0.065]], leap, 1) : -0.03; c.cy += e * (up + 0.015); c.hy += e * (0.02 - up); c.np += e * (0.1 - up); c.hdp += e * 0.05; c.tl += e * 0.35 * (this.air ? lerp(-0.5, 1, leap) : 0); c.arch += e * 0.016 * Math.sin(Math.PI * leap); }
     const d0 = this.dip.step(0, 0, dt), d1 = this.dip.step(1, 0, dt); c.cy += Math.max(d0, -0.12); c.hy += Math.max(d1, -0.10); c.np -= d0 * 1.6;
+    // Nose down to a scent, with a dab at each sniff, and working from side to side.
+    this.whiff += dt; if (this.nose) { const n = this.nose, P = POSTURES.sniff; for (const q of ['cy', 'cz', 'cp', 'np', 'nl', 'hdp']) c[q] = lerp(c[q], P[q], n); const dab = Math.sin(Math.PI * clamp(this.whiff / 0.13, 0, 1)) * Math.min(1, n * 2); c.np -= 0.03 * dab; c.hdp -= 0.07 * dab; c.nw += 0.16 * n * Math.sin(this.t * 2.3) * (1 - this.hold); c.hdw += 0.10 * n * Math.sin(this.t * 2.3 - 0.5) * (1 - this.hold); }
     // The land under each end of him.
     const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.slope(this.x + sx * mid, this.z + sz * mid);
     c.cy += (this.ground(this.x + sx * 0.10, this.z + sz * 0.10) - under) * held; c.hy += (this.ground(this.x - sx * 0.27, this.z - sz * 0.27) - under) * held;
@@ -181,7 +187,7 @@ export class Runner {
     const B = (this.woof += dt), woof = B < 0.4 ? this.loud * ss(0, 0.055, B) * (1 - ss(0.10, 0.27, B)) : 0, toss = B < 0.5 ? this.loud * ss(0.01, 0.09, B) * (1 - ss(0.13, 0.42, B)) : 0;
     c.np -= 0.24 * toss; c.hdp -= 0.13 * toss; c.cz += 0.014 * toss; c.cy += 0.010 * toss; c.hy -= 0.008 * toss;
     // Tail: carried, wagged, and dragged about by the body.
-    this.wagging = toward(this.wagging, this.going ? 0.12 : this.look.eye || this.seat > 0.5 ? 1 : 0.25, dt * 1.2); K.wag += lerp(2.1, 2.9, this.wagging) * dt;
+    this.wagging = toward(this.wagging, this.going ? 0.12 : this.look.eye || this.seat > 0.5 ? 1 : 0.25, dt * 1.2); this.wagging = Math.max(this.wagging, this.keen); K.wag += (lerp(2.1, 2.9, this.wagging) + 1.6 * this.keen) * dt; c.tl += 0.35 * this.keen * (1 - this.seat);
     const drag = this.tail.step(0, clamp(-this.spin * 0.14, -0.5, 0.5), dt), bob = this.tail.step(1, clamp(hipsUp * -7 - (this.air ? this.air.vy * 0.05 : 0), -0.3, 0.3), dt), wag = this.wagging;
     this.pose.tailWave = [0, 1, 2, 3, 4].map((i) => [0.20, 0.24, 0.26, 0.24, 0.20][i] * wag * Math.sin(K.wag * TAU - i * 0.55) + drag * [0.2, 0.25, 0.3, 0.3, 0.3][i] + w * 0.03 * Math.sin(ph - i * 0.5) + 0.012 * Math.sin(this.t * 0.9 + i));
     c.tl += bob; c.pw += wag * 0.075 * Math.sin(K.wag * TAU + 0.7) * (1 - w); c.hx += wag * 0.006 * Math.sin(K.wag * TAU + 0.7) * (1 - w);
@@ -194,7 +200,7 @@ export class Runner {
     // ---- remember this moment ---------------------------------------------------------------------
     const D = this.now; for (let i = 0; i < BONES.length; i++) { const P = this.pose.pos[i], Q = this.pose.rot[i], o = i * 10; D[o] = P.x; D[o + 1] = P.y; D[o + 2] = P.z; D[o + 3] = Q.x; D[o + 4] = Q.y; D[o + 5] = Q.z; D[o + 6] = Q.w; for (let j = 0; j < 3; j++) D[o + 7 + j] = this.coat.sway[i * 3 + j]; }
     const open = soft(this.open), e = this.coat.ears, now = { x: this.x, y: this.Y, z: this.z, heading: this.heading, ground: under, tiltX: tilt.x, tiltZ: tilt.z, speed: v, high: this.Y - under,
-      jaw: lerp(lerp(SHUT, 0, open), 0.10, woof) + pant * 0.03 * (1 - woof), swing: pant * -0.05, tongue: ss(0.3, 1, open), lid: Math.max(lid, 0.12 * r), earL: e[0], earR: e[1], aimL: e[2], aimR: e[3],
+      jaw: lerp(lerp(lerp(SHUT, 0, open), 0.10, woof) + pant * 0.03 * (1 - woof), lerp(CARRY_JAW, BITE_JAW, this.bite), this.hold), swing: pant * -0.05, tongue: ss(0.3, 1, open) * (1 - this.hold), lid: Math.max(lid, 0.12 * r), earL: e[0], earR: e[1], aimL: e[2], aimR: e[3],
       gazeX: clamp((c.hdw - hw + yaw * calm + (c.hdw + yaw * calm - hw)) * 0.5 + this.turning * 0.12, -0.34, 0.34) / 0.7, gazeY: 0, breath: breath * 0.026 + pant * 0.012, seat: this.seat, bend: this.turning };
     for (const n of EXTRA) D[AT[n]] = now[n];
     this.strain = this.pose.strain;

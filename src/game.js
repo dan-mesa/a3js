@@ -123,7 +123,7 @@ export function createGame(stage) {
   };
   function follow(dt) {
     const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), sp = Math.abs(n.speed), fast = smoothstep(sp, 1, 7);
-    view.idle = view.dragging || touch.looking ? 0 : view.idle + dt; if (pass) { view.turn *= Math.exp(-dt * 4); view.tip *= Math.exp(-dt * 4); }
+    view.idle = view.dragging || touch.looking ? 0 : view.idle + dt; if (pass) { view.turn *= Math.exp(-dt * 4); view.tip *= Math.exp(-dt * 4); } else if (play?.face && sp < 0.4 && view.idle > 0.5) view.turn += wrap(play.face - view.turn) * ease(1.6, dt);      // a game may bring the lens round to look at him
     view.yaw += wrap(n.heading - view.yaw) * ease(lerp(n.speed < -0.1 ? 0.4 : 1.7, 3.6, fast), dt);
     if (sp > 0.4 && view.idle > 0.9) { view.turn *= Math.exp(-dt * 1.8); view.tip *= Math.exp(-dt * 1.8); }        // swings back behind him once he sets off
     view.dist += (lerp(2.5, 3.15, fast) - view.dist) * ease(1.5, dt); view.fov += (lerp(40, 50, fast) - view.fov) * ease(1.5, dt);
