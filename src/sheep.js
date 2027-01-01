@@ -3,11 +3,12 @@
 // Their shadows, and those of the flagged posts, are the same shapes laid flat along the sun into a map that ground and grass read (`openTo` in field.js).
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SUN_DIR, COMMON, material } from './shared.js';
-import { FIELD_GLSL, PLAIN } from './field.js';
+import { COMMON } from './shared.js';
+import { FIELD_GLSL } from './field.js';
 import { endless, own } from './world.js';
 import { height, origin, hash } from './terrain.js';
 import { FOLD, COUNT } from './herd.js';
+import { BUNTING, WOOD, PAINT, BLOW, LAY, sew, petals, dark, createCast } from './bunting.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, { sin, cos, hypot, sqrt, abs, min, max, PI } = Math;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), f = (x) => x.toFixed(4), v3 = (p) => `vec3(${f(p.x)},${f(p.y)},${f(p.z)})`;
@@ -130,78 +131,36 @@ void main(){
 
 // ---- the fold --------------------------------------------------------------------------
 const MAST = 6.4, POST = 1.95, HANG = 4.9;
-const BUNTING = [[0.62, 0.060, 0.045], [0.80, 0.72, 0.55], [0.74, 0.40, 0.045], [0.10, 0.25, 0.40]];
-// Posts, cords, pennants and the big flag, in one mesh. aSway: how far a point is blown about, and when.
+// Posts, cords, pennants and the big flag, in one mesh.
 function buildFold(posts) {
-  const pos = [], nor = [], col = [], sway = [], idx = [], base = height(FOLD.x, FOLD.z);
-  const put = (p, n, c, s = 0, k = 0) => { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); col.push(...c); sway.push(s, k); return pos.length / 3 - 1; };
-  const pole = (x, z, y0, y1, r0, r1, c) => { const m = 10, n = 5, o = pos.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const a = (j / m) * PI * 2, u = i / n, r = lerp(r0, r1, u), q = V(cos(a), 0, sin(a)); put(V(x + q.x * r, lerp(y0, y1, u), z + q.z * r), q, c.map((k) => k * (0.8 + 0.35 * hash(j, i, 3)))); } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = o + i * (m + 1) + j, b = a + m + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } };
-  const WOOD = [0.24, 0.165, 0.10], PAINT = [0.72, 0.68, 0.60];
+  const { pole, cord, flag, mesh } = sew(), base = height(FOLD.x, FOLD.z);
   pole(0, 0, -0.3, MAST, 0.060, 0.034, PAINT);
   const ring = posts.slice(0, FOLD.posts).map((p) => { const x = p.x - FOLD.x, z = p.z - FOLD.z, y = height(p.x, p.z) - base; pole(x, z, y - 0.2, y + POST, 0.045, 0.036, WOOD); return V(x, y + POST - 0.04, z); });
-  // A sagging cord with pennants along it.
-  let tint = 0;
-  const cord = (a, b, sag, every) => {
-    const l = a.distanceTo(b), n = max(4, Math.round(l / 0.4)), at = (u) => a.clone().lerp(b, u).add(V(0, -sag * 4 * u * (1 - u), 0)), side = V().subVectors(b, a).setY(0).normalize(), N = V(-side.z, 0.05, side.x).normalize();
-    for (let i = 0; i < n; i++) { const p = at(i / n), q = at((i + 1) / n), up = V(0, 0.007, 0), s = (u) => 0.35 * sin(PI * u); const o = put(p, N, PAINT, s(i / n), i * 0.3); put(p.clone().add(up), N, PAINT, s(i / n), i * 0.3); put(q, N, PAINT, s((i + 1) / n), i * 0.3 + 0.3); put(q.clone().add(up), N, PAINT, s((i + 1) / n), i * 0.3 + 0.3); idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
-    const m = Math.floor((l - 0.2) / every); for (let i = 0; i < m; i++) { const u = (i + 0.5) / m, w = 0.115 / l, p = at(u - w), q = at(u + w), r = at(u).add(V(0, -0.30, 0)), c = BUNTING[tint++ % BUNTING.length], k = tint * 1.7, s = 0.35 * sin(PI * u); const o = put(p, N, c, s, u * m * 0.3); put(q, N, c, s, u * m * 0.3); put(r, N, c.map((x) => x * 0.94), s + 1, k); idx.push(o, o + 1, o + 2); }
-  };
   ring.forEach((p, i) => { cord(p, ring[(i + 1) % ring.length], 0.22, 0.36); cord(p, V(0, HANG, 0), 0.42, 0.42); });
-  // The flag at the top, big enough to steer by.
-  const W = 14, H = 8, o = pos.length / 3; for (let i = 0; i <= W; i++) for (let j = 0; j <= H; j++) { const u = i / W, v = j / H, c = abs(v - 0.5) < 0.17 ? BUNTING[1] : BUNTING[0]; put(V(0.03 + u * 1.5 * 0.80, MAST - 0.06 - v * 0.95 * (1 - 0.35 * u) - 0.16 * u, u * 1.5 * 0.60), V(-0.6, 0, 0.8), c, -u, u * 5); }
-  for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) { const a = o + i * (H + 1) + j, b = a + H + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry(); for (const [k, d, n] of [['position', pos, 3], ['normal', nor, 3], ['aCol', col, 3], ['aSway', sway, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(d, n)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(V(0, 3, 0), 8); return g;
-}
-const BLOW = /* glsl */ `attribute vec3 aCol; attribute vec2 aSway; uniform vec3 uAt;
-vec3 blown(vec3 p){ vec3 w=windAt(p.xz+uAt.xz); if(aSway.x>=0.) return p+vec3(w.x,.12*length(w.xz)*step(1.,aSway.x),w.z)*aSway.x*.10+vec3(1.,0.,.6)*max(aSway.x-.4,0.)*.05*sin(uTime*5.+aSway.y);
-  float u=-aSway.x; return p+vec3(-.6,.12,.8)*u*.17*sin(aSway.y*1.5-uTime*6.5)+vec3(0.,.10,0.)*u*sin(uTime*1.7); }`;
-
-// ---- petals thrown up when a sheep comes home ------------------------------------------------------
-const PETALS = 720;
-function petals() {
-  const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1, 2, 1); { const P = q.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, 0.35 * P.getX(i) ** 2 * 4 * 0.5); } g.index = q.index; g.setAttribute('position', q.attributes.position);
-  const a = new THREE.InstancedBufferAttribute(new Float32Array(PETALS * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(PETALS * 4).fill(-99), 4), c = new THREE.InstancedBufferAttribute(new Float32Array(PETALS * 3), 3); g.setAttribute('aFrom', a); g.setAttribute('aGo', b); g.setAttribute('aCol', c); g.instanceCount = PETALS;
-  const m = new THREE.Mesh(g, endless({ side: THREE.DoubleSide, fragmentShader: PLAIN, uniforms: { uOrigin: { value: new THREE.Vector2() } }, vertexShader: `attribute vec4 aFrom, aGo; attribute vec3 aCol; uniform vec2 uOrigin; varying vec3 vC; ${COMMON}${FIELD_GLSL}
-    void main(){ float t=uTime-aGo.w, end=2.6+aFrom.w*1.6; if(t<0.||t>end){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
-      float k=1.7, e=(1.-exp(-k*t))/k; vec3 p=aFrom.xyz-vec3(uOrigin.x,0.,uOrigin.y)+aGo.xyz*e+vec3(.35,0.,.26)*t; p.y-=1.15*(t-e)*1.05; float s=aFrom.w*40.; p.xz+=vec2(sin(t*3.+s),cos(t*2.6+s*1.3))*.12*min(t,1.);
-      float a=t*(3.+aFrom.w*5.)+s, b=t*2.3+s*2.; vec3 u=vec3(cos(a),sin(a)*.6,sin(b)*.5), v=normalize(cross(u,vec3(sin(b),.4,cos(a)))); u=normalize(u); float w=.055*(.7+.6*aFrom.w)*smoothstep(end,end-.5,t); w=max(w,uPixel*distance(p,cameraPosition)*1.6*step(.001,w));
-      vec3 q=p+(u*position.x+v*position.y+cross(u,v)*position.z)*w, N=cross(u,v), V=normalize(cameraPosition-q); float g=height(q.xz); q.y=max(q.y,g+.10);
-      vC=haze(aCol*(uSunCol*(.30+.5*abs(dot(N,uSunDir))+.35*pow(sat(dot(-V,uSunDir)),2.))+ambient(N)),q); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }` }));
-  m.frustumCulled = false; m.renderOrder = 7; let next = 0;
-  // Throws n of them up from x, y, z (world metres) at time t, over a patch `wide` metres across.
-  m.throwUp = (x, y, z, t, n, wide = 0.5, strong = 1) => {
-    for (let i = 0; i < n; i++) { const k = next++ % PETALS, d = Math.random() * PI * 2, r = sqrt(Math.random()) * wide, o = sqrt(Math.random()) * 1.7 * strong; a.setXYZW(k, x + sin(d) * r, y, z + cos(d) * r, Math.random()); b.setXYZW(k, sin(d) * o, (2.6 + Math.random() * 3.2) * strong, cos(d) * o, t + Math.random() * 0.12); c.setXYZ(k, ...(Math.random() < 0.55 ? [0.86, 0.83, 0.78] : BUNTING[Math.floor(Math.random() * 4)])); }
-    a.needsUpdate = b.needsUpdate = c.needsUpdate = true;
-  };
-  m.clear = () => { b.array.fill(-99); b.needsUpdate = true; };
-  return m;
+  flag(0, MAST, 0, 1.5, 0.95, BUNTING);                                        // big enough to steer by
+  return mesh(V(0, 3, 0), 8);
 }
 
 // ---- everything together ------------------------------------------------------------------------------
-const CAST = { size: 64, res: 1024 };
-export function createFlock(renderer, posts) {
+export function createFlock(renderer, { posts }) {
   const group = new THREE.Group(), shapes = [build({ body: 52, sides: 12, rings: 8, wool: true }), build({ body: 22, sides: 8, rings: 4, wool: true }), build({ body: 8, sides: 5, rings: 2, wool: false })];
   const sheepVert = `varying vec3 vP, vN, vL, vT; varying float vK, vShade; ${COMMON}${FIELD_GLSL}${MOVE}
     void main(){ vL=position; vT=aTint; vK=aKind; vec3 p=position, n=normal; move(p,n); vP=p; vN=n; vShade=treeShade(p.xz); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
-  // Laid flat along the sun, seen from above. Red is sun lost, green is sky lost.
-  const flat = Math.hypot(SUN_DIR.x, SUN_DIR.z) / SUN_DIR.y, away = [-SUN_DIR.x / Math.hypot(SUN_DIR.x, SUN_DIR.z) * flat, -SUN_DIR.z / Math.hypot(SUN_DIR.x, SUN_DIR.z) * flat], spot = { value: new THREE.Vector3(0, 0, 2 / CAST.size) };
-  const LAY = `uniform vec3 uSpot; vec4 lay(vec3 p, float ground){ return vec4((p.xz+vec2(${f(away[0])},${f(away[1])})*max(0.,p.y-ground)-uSpot.xy)*uSpot.z,0.,1.); }`;
-  const most = { side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
-  const target = new THREE.WebGLRenderTarget(CAST.res, CAST.res, { format: THREE.RGFormat, depthBuffer: false }), below = new THREE.Scene(), eye = new THREE.Camera(); own.uCast.value = target.texture;
+  const cast = createCast(renderer), { below } = cast;
 
   const animals = Array.from({ length: COUNT }, () => {
     const u = { uTurn: { value: new THREE.Matrix3() }, uAt: { value: V() }, uNeck: { value: new THREE.Vector4() }, uLeg: { value: [0, 1, 2, 3].map(() => new THREE.Vector2()) }, uEarSet: { value: new THREE.Vector2() }, uSize: { value: 1 }, uLamb: { value: 0 }, uWool: { value: new THREE.Color() }, uBlaze: { value: 0 } };
     const mesh = new THREE.Mesh(shapes[0], endless({ uniforms: u, side: THREE.DoubleSide, vertexShader: sheepVert, fragmentShader: SHEEP_FRAG })); mesh.renderOrder = 1; group.add(mesh);
-    const dark = new THREE.Mesh(shapes[2], material({ ...most, uniforms: { ...u, uSpot: spot }, vertexShader: `${MOVE}${LAY} void main(){ vec3 p=position, n=normal; move(p,n); gl_Position=lay(p,uAt.y); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(.93,0.,0.,1.); }' })); dark.frustumCulled = false; below.add(dark);
-    const under = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material({ ...most, uniforms: { ...u, uSpot: spot }, vertexShader: `uniform mat3 uTurn; uniform vec3 uAt, uSpot; uniform float uSize; varying vec2 vQ; void main(){ vQ=position.xy; vec3 p=uAt+uTurn*vec3(position.x*.42,0.,position.y*.72)*uSize; gl_Position=vec4((p.xz-uSpot.xy)*uSpot.z,0.,1.); }`, fragmentShader: 'varying vec2 vQ; void main(){ gl_FragColor=vec4(0.,.62*smoothstep(1.,.15,length(vQ)),0.,1.); }' })); under.frustumCulled = false; below.add(under);
-    return { u, mesh, dark, under };
+    const shade = new THREE.Mesh(shapes[2], dark({ uniforms: u, vertexShader: `${MOVE}${LAY} void main(){ vec3 p=position, n=normal; move(p,n); gl_Position=lay(p,uAt.y); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(.93,0.,0.,1.); }' })); shade.frustumCulled = false; below.add(shade);
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dark({ uniforms: u, vertexShader: `uniform mat3 uTurn; uniform vec3 uAt, uSpot; uniform float uSize; varying vec2 vQ; void main(){ vQ=position.xy; vec3 p=uAt+uTurn*vec3(position.x*.42,0.,position.y*.72)*uSize; gl_Position=vec4((p.xz-uSpot.xy)*uSpot.z,0.,1.); }`, fragmentShader: 'varying vec2 vQ; void main(){ gl_FragColor=vec4(0.,.62*smoothstep(1.,.15,length(vQ)),0.,1.); }' })); under.frustumCulled = false; below.add(under);
+    return { u, mesh, shade, under };
   });
   const foldAt = { value: V() }, foldG = buildFold(posts), fold = new THREE.Mesh(foldG, endless({ side: THREE.DoubleSide, uniforms: { uAt: foldAt }, fragmentShader: `varying vec3 vP, vN, vC; varying float vCloth; ${COMMON}${FIELD_GLSL}
       void main(){ vec3 to=vP-cameraPosition; float l=length(to); if(l<.5) discard; vec3 V=-to/l, N=normalize(vN); if(dot(N,V)<0.) N=-N; float s=dot(N,uSunDir);
         vec3 c=vC*(uSunCol*(vCloth>0.?max(sat(s),sat(-s)*.62)*.9+.08:sat(s))*treeShade(vP.xz)+ambient(N)); gl_FragColor=vec4(haze(c,vP),1.); }`,
     vertexShader: `varying vec3 vP, vN, vC; varying float vCloth; ${COMMON}${BLOW} void main(){ vC=aCol; vCloth=step(.001,abs(aSway.x)); vP=uAt+blown(position); vN=normal+vec3(sin(aSway.y*1.5-uTime*6.5))*.35*step(.5,abs(aSway.x)); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }` }));
   fold.renderOrder = 1; group.add(fold);
-  const foldDark = new THREE.Mesh(foldG, material({ ...most, defines: { ENDLESS: 1 }, uniforms: { ...own, uAt: foldAt, uSpot: spot }, vertexShader: `${COMMON}${BLOW}${LAY} void main(){ vec3 p=uAt+blown(position); gl_Position=lay(p,uAt.y); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(.80,0.,0.,1.); }' })); foldDark.frustumCulled = false; below.add(foldDark);
+  const foldDark = new THREE.Mesh(foldG, dark({ defines: { ENDLESS: 1 }, uniforms: { ...own, uAt: foldAt }, vertexShader: `${COMMON}${BLOW}${LAY} void main(){ vec3 p=uAt+blown(position); gl_Position=lay(p,uAt.y); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(.80,0.,0.,1.); }' })); foldDark.frustumCulled = false; below.add(foldDark);
   const confetti = petals(); group.add(confetti);
 
   const turn = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), up = V(0, 1, 0), lean = V(), FALLS = { walk: [0.25, 0.75, 0, 0.5], run: [0.42, 0.52, 0, 0.10] };
@@ -209,10 +168,10 @@ export function createFlock(renderer, posts) {
   // Poses every sheep for this moment. x, z is where he is; `glow` how brightly the ring on the ground shines, 0 to 1; `light` is for phones.
   group.show = (herd, x, z, camera, glow, light = false) => {
     const [NEAR, MIDDLE] = PLAINER[light ? 1 : 0];
-    const p = CAST.size / CAST.res; spot.value.x = Math.round((x - origin.x) / p) * p; spot.value.y = Math.round((z - origin.z) / p) * p; own.uCastAt.value.set(spot.value.x, spot.value.y, 1 / CAST.size);
+    cast.centre(x, z);
     own.uRing.value.set(FOLD.x - origin.x, FOLD.z - origin.z, FOLD.r, glow); foldAt.value.set(FOLD.x - origin.x, height(FOLD.x, FOLD.z), FOLD.z - origin.z); fold.position.copy(foldAt.value); confetti.material.uniforms.uOrigin.value.set(origin.x, origin.z);
-    animals.forEach(({ u, mesh, dark, under }, i) => {
-      const s = herd.sheep[i]; mesh.visible = dark.visible = under.visible = !!s; if (!s) return;
+    animals.forEach(({ u, mesh, shade, under }, i) => {
+      const s = herd.sheep[i]; mesh.visible = shade.visible = under.visible = !!s; if (!s) return;
       const run = smoothstep(s.v, 2.2, 3.6), trot = smoothstep(s.v, 0.05, 0.8), beat = s.phase * PI * 2, lamb = s.kind === 'lamb' ? 1 : 0, size = s.size;
       u.uAt.value.set(s.x - origin.x, s.y + s.up + (0.045 * run * max(0, sin(beat + 0.6)) - 0.012 * trot * (1 - run) * abs(cos(beat))) * size, s.z - origin.z); mesh.position.copy(u.uAt.value);
       const pitch = run * 0.11 * sin(beat - 0.5) - clamp(s.vy * 0.10, -0.25, 0.25) * (s.up > 0 ? 1 : 0), roll = clamp(-s.spin * s.v * 0.035, -0.22, 0.22);
@@ -225,11 +184,13 @@ export function createFlock(renderer, posts) {
       u.uNeck.value.set(lerp(0.10 + 0.38 * run - 0.16 * s.watch * (1 - run) - 0.35 * s.call, lamb ? 1.95 : 2.12, s.down) + nod, s.look, lerp(0.15 - 0.30 * run + 0.10 * s.watch - 0.25 * s.call, -0.70, s.down) + chew, 0.34 * s.down);
       u.uEarSet.value.set(lerp(-0.35, 0.10, s.watch) + 0.12 * sin(herd.time * 0.9 + i * 3) - 0.3 * run, 0.35 * s.watch - 0.5 * run); u.uSize.value = size; u.uLamb.value = lamb; u.uBlaze.value = s.kind === 'black' ? 1 : 0;
       if (s.kind === 'black') u.uWool.value.setRGB(0.052, 0.040, 0.035); else { const k = 0.92 + 0.16 * s.luck; u.uWool.value.setRGB(0.70 * k, 0.625 * k, 0.50 * k * (0.94 + 0.12 * s.luck)); if (lamb) u.uWool.value.setRGB(0.78, 0.73, 0.63); }
-      const d = hypot(mesh.position.x - camera.position.x, mesh.position.z - camera.position.z) / size; mesh.geometry = shapes[d < NEAR ? 0 : d < MIDDLE ? 1 : 2]; dark.geometry = shapes[d < NEAR ? 1 : 2]; under.material.visible = d < 40;
+      const d = hypot(mesh.position.x - camera.position.x, mesh.position.z - camera.position.z) / size; mesh.geometry = shapes[d < NEAR ? 0 : d < MIDDLE ? 1 : 2]; shade.geometry = shapes[d < NEAR ? 1 : 2]; under.material.visible = d < 40;
     });
-    renderer.setRenderTarget(target); renderer.clear(); renderer.render(below, eye); renderer.setRenderTarget(null);
+    cast.draw();
   };
-  group.throwUp = confetti.throwUp; group.shapes = shapes;
-  group.hide = () => { group.visible = false; own.uCastAt.value.z = 0; own.uRing.value.z = 0; confetti.clear(); };
+  // Petals for what has just happened.
+  group.cheer = (e, t) => { if (e.type === 'home') confetti.throwUp(e.x, e.y - 0.6, e.z, t, 26 + 10 * e.times); else if (e.type === 'done') for (let i = 0; i < 6; i++) confetti.throwUp(FOLD.x, height(FOLD.x, FOLD.z) + 1, FOLD.z, t + i * 0.45, 70, FOLD.r, 1.35); };
+  group.shapes = shapes;
+  group.hide = () => { group.visible = false; cast.off(); own.uRing.value.z = 0; confetti.clear(); };
   return group;
 }

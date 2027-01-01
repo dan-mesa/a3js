@@ -1,5 +1,5 @@
-// Draws the hollow logs of hollow.js: bark, moss, ivy and toadstools, a painted signpost at each end, and the sheep-shaped kite that flies over
-// each of them, to be seen from far off. Everything is built from numbers when the game opens.
+// Draws the hollow logs of hollow.js: bark, moss, ivy and toadstools, a painted signpost at each end, and the kite that flies over each of
+// them, to be seen from far off. Signposts and kite show what the log leads to: a sheep, or a hurdle. Everything is built from numbers when the game opens.
 import * as THREE from 'three';
 import { COMMON, U } from './shared.js';
 import { FIELD_GLSL } from './field.js';
@@ -61,20 +61,26 @@ function buildLog({ round, long, leaves }) {
   const g = new THREE.BufferGeometry(); for (const [k, d, n] of [['position', pos, 3], ['normal', nor, 3], ['aK', kind, 2], ['aC', col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(d, n)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(V(0, 1, 0), 5.5); return g;
 }
 
-// A sheep in outline, for the boards and the kite: p from about -1 to 1. Returns how much of it is wool, then face and legs.
-const SHEEP_GLSL = /* glsl */ `
+// Outlines for the boards and the kite: p from about -1 to 1. Returns how much is the light part (wool, or a hurdle's bars), then the dark (face and legs, or its uprights).
+const MARKS = { herd: 0, ring: 1 };
+const MARK_GLSL = /* glsl */ `uniform float uMark;
 float oval(vec2 p, vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); }
 vec2 sheepMark(vec2 p, float e){
   vec2 q=p-vec2(.10,.08); float a=atan(q.y/.50,q.x/.68), w=length(q/vec2(.68,.50))-(.93+.10*abs(sin(a*4.5+.4)));
   float d=oval(mat2(.88,.47,-.47,.88)*(p-vec2(-.72,.20)),vec2(.17,.25)); d=min(d,oval(mat2(.80,-.6,.6,.80)*(p-vec2(-.53,.36)),vec2(.15,.055)));
   for(int i=0;i<4;i++){ float x=vec4(-.28,-.12,.32,.50)[i]; vec2 l=abs(p-vec2(x,-.56))-vec2(.045,.20); d=min(d,max(l.x,l.y)); }
   float face=smoothstep(e,-e,d), wool=smoothstep(e,-e,w*.5); face*=1.-wool*step(-.45,p.x); return vec2(wool*(1.-face),face); }
+vec2 hurdleMark(vec2 p, float e, float fat){
+  float bars=9.; for(int i=0;i<3;i++) bars=min(bars,abs(p.y-.36+float(i)*.40)-fat); bars=max(bars,abs(p.x)-.80);
+  float posts=max(abs(abs(p.x)-.80)-.095,abs(p.y+.06)-.78); posts=min(posts,max(abs(abs(p.x)-.80)-.22,abs(p.y+.80)-.07)); float post=smoothstep(e,-e,posts); return vec2(smoothstep(e,-e,bars)*(1.-post),post); }
+vec2 mark(vec2 p, float e, float fat){ return uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
 `;
-const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
+const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; uniform float uBare; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
 vec3 turned(vec3 v){ return vec3(uLie.y*v.x+uLie.x*v.z, v.y, uLie.y*v.z-uLie.x*v.x); }
-void main(){ vL=position; vC=aC; vK=aK.x; vP=uAt+turned(position); vP.y+=uLie.z*position.z; vN=turned(normal); if(aK.y>0.) vP+=windAt(vP.xz)*aK.y*.35+vec3(sin(uTime*2.1+position.x*4.+aK.y*3.),0.,cos(uTime*1.7+position.x*5.))*aK.y*.035;
+void main(){ vL=position; vC=aC; vK=aK.x; if(uBare>.5&&abs(position.z)>${f(SIGN.along - 0.25)}&&abs(position.x)>1.4){ gl_Position=vec4(2.,2.,2.,1.); return; }      // no signposts by a tunnel
+  vP=uAt+turned(position); vP.y+=uLie.z*position.z; vN=turned(normal); if(aK.y>0.) vP+=windAt(vP.xz)*aK.y*.35+vec3(sin(uTime*2.1+position.x*4.+aK.y*3.),0.,cos(uTime*1.7+position.x*5.))*aK.y*.035;
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
-const LOG_FRAG = /* glsl */ `varying vec3 vP, vN, vL, vC; varying float vK; uniform vec3 uSunIn; uniform vec2 uSee; ${COMMON}${FIELD_GLSL}${SHEEP_GLSL}
+const LOG_FRAG = /* glsl */ `varying vec3 vP, vN, vL, vC; varying float vK; uniform vec3 uSunIn; uniform vec2 uSee; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
 float n2(vec2 p){ return vnoise(p)*.6+vnoise(p*2.3+5.)*.4; }
 float furrow(vec2 p){ float a=1.-abs(2.*vnoise(p*vec2(5.,1.1))-1.), b=1.-abs(2.*vnoise(p*vec2(11.,2.6)+3.)-1.); return a*.62+b*.38; }
 float plates(vec2 p){ p.x+=.10*vnoise(p*vec2(3.,2.)); float a=abs(2.*vnoise(p*vec2(7.5,.85))-1.), b=abs(2.*vnoise(p*vec2(13.,2.4)+3.)-1.), c=abs(2.*vnoise(p*vec2(5.,5.5)+11.)-1.); return smoothstep(.02,.42,a)*(.45+.55*smoothstep(.0,.40,b))*(.72+.28*smoothstep(.0,.22,c)); }  // long plates of bark with cracks between
@@ -98,7 +104,7 @@ void main(){
   else if(vK<3.5) alb=vC*(.72+.5*n2(vL.xy*vec2(40.,8.)+vL.z*30.));
   else if(vK<4.5){ alb=vC; soft=1.; gloss=.35; }
   else if(vK<5.5){ float g=n2(vec2(vC.x*1.5+3.,vC.y*13.)); alb=mix(vec3(.24,.165,.098),vec3(.42,.305,.185),g); vec2 b=vec2(1.65,1.)-abs(vC.xy); alb*=.55+.45*smoothstep(0.,.10,min(b.x,b.y)); float wear=.82+.18*step(.30,g);
-    vec2 s=sheepMark((vC.xy-vec2(.38,.02))/.86,.02); alb=mix(alb,vec3(.86,.82,.72)*wear,s.x*.96); alb=mix(alb,vec3(.045,.035,.030),s.y*.95);
+    vec2 s=mark((vC.xy-vec2(.38,.02))/.86,.02,.085); alb=mix(alb,vec3(.86,.82,.72)*wear,s.x*.96); alb=mix(alb,vec3(.045,.035,.030),s.y*.95);
     vec2 w=vC.xy-vec2(-1.02,0.); float shaft=max(abs(w.x-.10)-.22,abs(w.y)-.075), tip=max(abs(w.y)*.95+(-w.x-.36),w.x+.10); alb=mix(alb,vec3(.92,.62,.16)*wear,smoothstep(.02,-.02,min(shaft,tip))); }
   else { alb=vec3(.60,.050,.030); vec2 c=vec2(vC.y*7.,vC.x*2.6+vC.z*3.), i=floor(c), o=fract(c)-.5-(vec2(hash21(i),hash21(i+7.))-.5)*.45; alb=mix(alb,vec3(.88,.84,.74),smoothstep(.24,.17,length(o*vec2(max(vC.x,.15)*1.1,1.)))*step(.10,vC.x)); alb=mix(vec3(.88,.84,.74),alb,smoothstep(.02,.10,abs(vC.x-.06)+vC.x)); gloss=.5; }
   float s=dot(N,uSunDir), sun=lit.x*treeShade(vP.xz)*sunThrough(vP,34.,.01,.004); if(vK<.5||vK>1.5) sun=treeShade(vP.xz)*sunThrough(vP,34.,.01,.004)*mix(lit.x,1.,max(step(1.52,length(vec2(vL.x,vL.y-${f(UP)}))),step(${f(HALF - 0.05)},abs(vL.z))));
@@ -123,12 +129,14 @@ void main(){ vK=aK; vQ=position; vec3 to=normalize(vec3(cameraPosition.x-uKite.x
   else if(aK<1.5){ float u=position.x, i=position.z-1.; vec3 c=uKite+(R*(.42*i+.10)-U*.62)*uSize; float w=u*uSize*(2.3+.5*i*i); c+=normalize(vec3(.62,-.50+.12*i,.46))*w+(vec3(-.6,0.,.8)*sin(u*7.-uTime*4.2+i*2.)+vec3(0.,1.,0.)*sin(u*5.-uTime*3.1+i))*.13*w; float bow=.5+.5*cos(u*31.4159*1.); vP=c+U*position.y*uSize*(.045+.11*bow*bow); vN=F; }
   else { float u=position.x; vec3 a=uTie, b=uKite-U*.25*uSize; vP=mix(a,b,u); vP.y-=(b.y-a.y)*.22*4.*u*(1.-u)*(1.-u*.4); vec3 s=normalize(cross(b-a,vP-cameraPosition)); vP+=s*position.y*max(.008,uPixel*distance(vP,cameraPosition)*.8); vN=F; }
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
-const KITE_FRAG = /* glsl */ `varying vec3 vP, vQ, vN; varying float vK; ${COMMON}${FIELD_GLSL}${SHEEP_GLSL}
+const KITE_FRAG = /* glsl */ `varying vec3 vP, vQ, vN; varying float vK; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
 void main(){ vec3 N=normalize(vN), alb; float a=1.;
-  if(vK<.5){ float e=max(fwidth(vQ.x),fwidth(vQ.y)); vec2 m=sheepMark(vQ.xy,e*.8+.004); if(m.x+m.y<.5) discard; vec2 q=vQ.xy-vec2(.10,.08); float seam=min(abs(q.x*.8+q.y*.35),abs(q.y-.02)); float half_=step(0.,q.x*.8+q.y*.35), up=step(.02,q.y); alb=half_==up?vec3(.80,.060,.035):vec3(.95,.56,.07);                 // patches of red and gold, to stand out against cloud
+  if(vK<.5){ float e=max(fwidth(vQ.x),fwidth(vQ.y)); vec2 m=mark(vQ.xy,e*.8+.004,.135); if(m.x+m.y<.5) discard;
+   if(uMark>.5){ alb=mod(floor(vQ.x*3.1+.5)+floor((vQ.y+.98)*2.5),2.)<.5?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
+   else { vec2 q=vQ.xy-vec2(.10,.08); float seam=min(abs(q.x*.8+q.y*.35),abs(q.y-.02)); float half_=step(0.,q.x*.8+q.y*.35), up=step(.02,q.y); alb=half_==up?vec3(.80,.060,.035):vec3(.95,.56,.07);                 // patches of red and gold, to stand out against cloud
     alb=mix(alb,vec3(.93,.88,.76),max(smoothstep(e+.022,.012,seam),smoothstep(.80-e,.84,length(q/vec2(.68,.50))-.10*abs(sin(atan(q.y/.50,q.x/.68)*4.5+.4)))));   // with a curly white hem
     alb=mix(alb,vec3(.085,.060,.050),m.y);
-    { vec2 w=vQ.xy-vec2(-.76,.24); alb=mix(alb,vec3(.95),smoothstep(e+.036,.030,length(w))*m.y); alb=mix(alb,vec3(.02),smoothstep(e+.016,.012,length(w+vec2(.010,0.)))); } }
+    { vec2 w=vQ.xy-vec2(-.76,.24); alb=mix(alb,vec3(.95),smoothstep(e+.036,.030,length(w))*m.y); alb=mix(alb,vec3(.02),smoothstep(e+.016,.012,length(w+vec2(.010,0.)))); } } }
   else if(vK<1.5){ float s=mod(floor(vQ.x*10.+.5)+vQ.z,3.); alb=s<.5?vec3(.80,.075,.050):s<1.5?vec3(.90,.52,.06):vec3(.13,.32,.52); }
   else alb=vec3(.60,.56,.46);
   float s=dot(N,uSunDir); vec3 c=alb*(uSunCol*(max(sat(s),sat(-s)*.75)*.75+.22)+ambient(vec3(0.,.4,0.))); gl_FragColor=vec4(haze(c,cameraPosition+(vP-cameraPosition)*.35),1.); }`;   // let through less haze than the hills behind it
@@ -137,7 +145,7 @@ void main(){ vec3 N=normalize(vN), alb; float a=1.;
 export function createLogs(phone = false) {
   const group = new THREE.Group(), fine = buildLog({ round: 144, long: 76, leaves: 1 }), middle = buildLog({ round: 80, long: 32, leaves: 0.6 }), plain = buildLog({ round: 44, long: 16, leaves: 0.3 }), kite = buildKite();
   const slots = [0, 1].map(() => {
-    const u = { uAt: { value: V() }, uLie: { value: V() }, uSunIn: { value: V() }, uKite: { value: V() }, uTie: { value: V() }, uSize: { value: 1 } };
+    const u = { uAt: { value: V() }, uLie: { value: V() }, uSunIn: { value: V() }, uKite: { value: V() }, uTie: { value: V() }, uSize: { value: 1 }, uMark: { value: 0 }, uBare: { value: 0 } };
     const log = new THREE.Mesh(plain, endless({ side: THREE.DoubleSide, uniforms: u, vertexShader: LOG_VERT, fragmentShader: LOG_FRAG })), fly = new THREE.Mesh(kite, endless({ side: THREE.DoubleSide, uniforms: u, vertexShader: KITE_VERT, fragmentShader: KITE_FRAG }));
     log.renderOrder = 1; fly.renderOrder = 7; fly.frustumCulled = false; group.add(log, fly); return { u, log, fly, at: null };
   });
@@ -146,7 +154,7 @@ export function createLogs(phone = false) {
     const free = slots.filter((s) => !logs.includes(s.at)); for (const h of logs) if (!slots.some((s) => s.at === h) && free.length) free.shift().at = h;       // each keeps its place while it is in sight
     for (const s of slots) {
       const h = s.at; s.log.visible = s.fly.visible = !!h && logs.includes(h); if (!s.log.visible) { s.at = null; continue; }
-      const { u, log } = s, d = hypot(h.x - x, h.z - z); u.uAt.value.set(h.x - origin.x, h.y, h.z - origin.z); u.uLie.value.set(h.s, h.c, h.tilt); u.uSunIn.value.set(h.sun.along, h.sun.across, h.sun.up); log.position.copy(u.uAt.value); log.geometry = d < 11 && !light ? fine : d < (light ? 13 : 32) ? middle : plain;
+      const { u, log } = s; s.fly.visible = !!h.game; u.uMark.value = MARKS[h.game] ?? 0; u.uBare.value = h.game ? 0 : 1; const d = hypot(h.x - x, h.z - z); u.uAt.value.set(h.x - origin.x, h.y, h.z - origin.z); u.uLie.value.set(h.s, h.c, h.tilt); u.uSunIn.value.set(h.sun.along, h.sun.across, h.sun.up); log.position.copy(u.uAt.value); log.geometry = d < 11 && !light ? fine : d < (light ? 13 : 32) ? middle : plain;
       const w = (p) => V(u.uAt.value.x + h.c * p.x + h.s * p.z, h.y + p.y + h.tilt * p.z, u.uAt.value.z + h.c * p.z - h.s * p.x), tie = u.uTie.value.copy(w(TIE)), reach = 4 + 6 * smoothstep(d, 10, 60);
       const kx = tie.x + 0.8 * reach, kz = tie.z + 0.6 * reach, off = hypot(kx + origin.x - x, kz + origin.z - z); u.uSize.value = 1.05 * max(1, off / 32) ** 0.86; u.uKite.value.set(kx, max(h.y, height(x, z)) + 1.2 + clamp(off * 0.105, 3.2, 46) + 0.35 * sin(U.uTime.value * 0.8), kz);
     }

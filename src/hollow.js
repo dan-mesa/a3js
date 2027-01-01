@@ -1,4 +1,4 @@
-// Hollow logs, big enough to run through. Trotting into one takes him somewhere else: from the meadow to the sheepfold (herd.js), and back again.
+// Hollow logs, big enough to run through. Trotting into one in the meadow takes him to a game: the sheepfold (herd.js) or the show ring (ring.js), and back again.
 // This says where they lie, what their walls stop and what light gets in. log.js draws them. They are a function of place, like everything here,
 // and lie all over the meadow, so there is always one within a few hundred metres.
 import { SUN_DIR } from './shared.js';
@@ -10,9 +10,10 @@ export const LOG = { half: 3.5, hole: 1.30, outer: 1.60, up: 0.80 };
 const IN = sqrt(LOG.hole ** 2 - LOG.up ** 2), OUT = sqrt(LOG.outer ** 2 - LOG.up ** 2);          // half as wide as its floor, and as it is outside, at the ground
 export const SIGN = { along: LOG.half + 0.75, aside: 1.85 };                                       // a signpost stands by each end, on the right as he comes up to it
 
-export function lay(x, z, heading) {
+// `game` is where it leads, by its name in games.js, and what its kite and signposts show. A log without one is only a tunnel: no kite, no signposts.
+export function lay(x, z, heading, game = null) {
   const s = sin(heading), c = cos(heading), g = slope(x, z, LOG.half), tilt = g.x * s + g.z * c, S = SUN_DIR, along = S.x * s + S.z * c;
-  return { x, z, heading, s, c, y: height(x, z), tilt, sun: { along, across: S.x * c - S.z * s, up: S.y - tilt * along } };         // `sun` is where the sun is, from inside
+  return { x, z, heading, game, s, c, y: height(x, z), tilt, sun: { along, across: S.x * c - S.z * s, up: S.y - tilt * along } };         // `sun` is where the sun is, from inside
 }
 // A place as seen from the log: how far along it from the middle, and how far across.
 export const within = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return { along: dx * h.s + dz * h.c, across: dx * h.c - dz * h.s }; };
@@ -21,20 +22,22 @@ export const spot = (h, along, across = 0) => ({ x: h.x + h.s * along + h.c * ac
 // ---- where they lie -----------------------------------------------------------------
 export const OPEN = { x: 9, z: 12, heading: 3.25 };                       // where the game opens: facing down the longest view, the sun over his shoulder
 // One in every square of CELL metres, on gentle open ground. The first is placed by hand, in sight of where he starts.
-const CELL = 300, HOME = lay(9.1, -14, 3.27), cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
+// Neighbouring squares lead to different games, and the first always to the sheep.
+const CELL = 300, LEADS = ['herd', 'ring'], HOME = lay(9.1, -14, 3.27, LEADS[0]), cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
 function fits(x, z, heading) {
   for (const r of [0, 4, 9]) for (let k = 0; k < (r ? 8 : 1); k++) { const X = x + sin(k * PI / 4) * r, Z = z + cos(k * PI / 4) * r; if (deep(X, Z) > 0.01 || woods(X, Z) > 0.02) return false; }
   const g = slope(x, z, 3); return abs(g.x * cos(heading) - g.z * sin(heading)) < 0.05 && abs(g.x * sin(heading) + g.z * cos(heading)) < 0.12;
 }
+const leads = (i, j) => { const n = LEADS.length, k = i - cellOf(HOME.x) + j - cellOf(HOME.z); return LEADS[((k % n) + n) % n]; };
 function inCell(i, j) {
   const key = `${i},${j}`; if (cells.has(key)) return cells.get(key); let found = i === cellOf(HOME.x) && j === cellOf(HOME.z) ? HOME : null;
-  for (let k = 0; k < 90 && !found; k++) { const x = (i + 0.14 + 0.72 * hash(i, j, 40 + k * 3)) * CELL, z = (j + 0.14 + 0.72 * hash(i, j, 41 + k * 3)) * CELL, a = hash(i, j, 42 + k * 3) * PI * 2; if (hypot(x - HOME.x, z - HOME.z) > 170 && fits(x, z, a)) found = lay(x, z, a); }
+  for (let k = 0; k < 90 && !found; k++) { const x = (i + 0.14 + 0.72 * hash(i, j, 40 + k * 3)) * CELL, z = (j + 0.14 + 0.72 * hash(i, j, 41 + k * 3)) * CELL, a = hash(i, j, 42 + k * 3) * PI * 2; if (hypot(x - HOME.x, z - HOME.z) > 170 && fits(x, z, a)) found = lay(x, z, a, leads(i, j)); }
   if (cells.size > 900) cells.clear(); cells.set(key, found); return found;
 }
-// The nearest few to a place, nearest first, each with how far off it is.
-export function nearest(x, z, n = 1) {
+// The nearest few to a place, nearest first, each with how far off it is. Given a game, only those that lead to it.
+export function nearest(x, z, n = 1, game = null) {
   const out = [], i = cellOf(x), j = cellOf(z);
-  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const h = inCell(a, b); if (h) out.push({ h, d: hypot(h.x - x, h.z - z) }); }
+  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const h = inCell(a, b); if (h && (!game || h.game === game)) out.push({ h, d: hypot(h.x - x, h.z - z) }); }
   return out.sort((p, q) => p.d - q.d).slice(0, n);
 }
 
@@ -43,7 +46,7 @@ export function nearest(x, z, n = 1) {
 export function walls(h, x, z, r) {
   const { along, across } = within(h, x, z); if (abs(along) > LOG.half + 3 || abs(across) > 4) return null;
   const mid = (IN + OUT) / 2, thick = (OUT - IN) / 2, back = (gap, a, b) => ({ gap, x: a * h.s + b * h.c, z: a * h.c - b * h.s });
-  const e = sign(along) || 1, pa = along - e * SIGN.along, pb = across - signSide(e), p = hypot(pa, pb); if (p < r + 0.05) return back(r + 0.05 - p, pa / (p || 1), pb / (p || 1));
+  const e = sign(along) || 1, pa = along - e * SIGN.along, pb = across - signSide(e), p = hypot(pa, pb); if (h.game && p < r + 0.05) return back(r + 0.05 - p, pa / (p || 1), pb / (p || 1));
   const a = along - clamp(along, -LOG.half, LOG.half), b = across - (across < 0 ? -mid : mid), d = hypot(a, b) || 1e-6, gap = thick + r - d; return gap > 0 ? back(gap, a / d, b / d) : null;
 }
 export const signSide = (end) => end * SIGN.aside;                                              // across, for the post at that end (1 or -1)

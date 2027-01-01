@@ -11,7 +11,7 @@ const wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), ease = (rate, dt) => 
 // ---- the rules ----------------------------------------------------------------
 export const START = { x: 2840, z: 2360, heading: 2.29 };                     // a dip among woods, far from where the game opens. He sets out facing home
 export const FOLD = { x: START.x + 16, z: START.z - 14, r: 5.2, posts: 10 };    // home: a ring of flagged posts in open meadow, in sight of the start
-export const WAY = lay(START.x - sin(START.heading) * (LOG.half + 2.2), START.z - cos(START.heading) * (LOG.half + 2.2), START.heading);   // the log he comes out of, and can leave by
+export const WAY = lay(START.x - sin(START.heading) * (LOG.half + 2.2), START.z - cos(START.heading) * (LOG.half + 2.2), START.heading, 'herd');   // the log he comes out of, and can leave by
 // Points for bringing each home, how fast it can go, how easily it takes fright, and how big it is.
 export const KINDS = {
   ewe: { points: 100, top: 5.0, nerve: 1, size: 1 },
@@ -37,7 +37,7 @@ function sheep(kind, x, z, rand) {
 export class Herd {
   // block(x, z, r) says what a round thing has walked into, or null: the trees.
   constructor({ block = () => null } = {}) {
-    this.trees = block; this.sheep = []; this.events = []; this.on = false;
+    this.trees = block; this.sheep = []; this.events = []; this.on = false; this.way = WAY; this.logs = [WAY];
     this.posts = Array.from({ length: FOLD.posts }, (_, i) => { const a = (i + 0.5) / FOLD.posts * PI * 2; return { x: FOLD.x + sin(a) * FOLD.r, z: FOLD.z + cos(a) * FOLD.r, r: 0.05 }; }); this.posts.push({ x: FOLD.x, z: FOLD.z, r: 0.08 });
   }
 
@@ -62,6 +62,11 @@ export class Herd {
     });
     for (const s of this.sheep) s.far = hypot(s.x - FOLD.x, s.z - FOLD.z);
   }
+  get done() { return this.tally.done; }
+  // Whether leaving now would throw something away. While it would, the log does not take him out.
+  get busy() { return this.on && !this.tally.done && this.tally.score > 0; }
+  // Where the grass is pressed down by something other than him.
+  get lying() { return this.sheep.filter((s) => s.up < 0.1).map((s) => ({ x: s.x, z: s.z, wide: 0.20 * s.size, long: 0.42 * s.size, heading: s.heading })); }
   end() { this.on = false; this.sheep = []; this.events.length = 0; this.line = []; }
 
   // Somewhere to stand: short grass, and no tree.
