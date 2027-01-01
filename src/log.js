@@ -1,5 +1,5 @@
 // Draws the hollow logs of hollow.js: bark, moss, ivy and toadstools, a painted signpost at each end, and the kite that flies over each of
-// them, to be seen from far off. Signposts and kite show what the log leads to: a sheep, or a hurdle. Everything is built from numbers when the game opens.
+// them, to be seen from far off. Signposts and kite show what the log leads to: a sheep, a hurdle or a kite. Everything is built from numbers when the game opens.
 import * as THREE from 'three';
 import { COMMON, U } from './shared.js';
 import { FIELD_GLSL } from './field.js';
@@ -61,8 +61,8 @@ function buildLog({ round, long, leaves }) {
   const g = new THREE.BufferGeometry(); for (const [k, d, n] of [['position', pos, 3], ['normal', nor, 3], ['aK', kind, 2], ['aC', col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(d, n)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(V(0, 1, 0), 5.5); return g;
 }
 
-// Outlines for the boards and the kite: p from about -1 to 1. Returns how much is the light part (wool, or a hurdle's bars), then the dark (face and legs, or its uprights).
-const MARKS = { herd: 0, ring: 1 };
+// Outlines for the boards and the kite: p from about -1 to 1. Returns how much is the light part (wool, a hurdle's bars, or cloth), then the dark (face and legs, its uprights, or a kite's sticks and tail).
+const MARKS = { herd: 0, ring: 1, kite: 2 };
 const MARK_GLSL = /* glsl */ `uniform float uMark;
 float oval(vec2 p, vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); }
 vec2 sheepMark(vec2 p, float e){
@@ -73,7 +73,11 @@ vec2 sheepMark(vec2 p, float e){
 vec2 hurdleMark(vec2 p, float e, float fat){
   float bars=9.; for(int i=0;i<3;i++) bars=min(bars,abs(p.y-.36+float(i)*.40)-fat); bars=max(bars,abs(p.x)-.80);
   float posts=max(abs(abs(p.x)-.80)-.095,abs(p.y+.06)-.78); posts=min(posts,max(abs(abs(p.x)-.80)-.22,abs(p.y+.80)-.07)); float post=smoothstep(e,-e,posts); return vec2(smoothstep(e,-e,bars)*(1.-post),post); }
-vec2 mark(vec2 p, float e, float fat){ return uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
+vec2 kiteMark(vec2 p, float e){
+  vec2 q=mat2(.94,.34,-.34,.94)*(p-vec2(-.06,.16)); float w=.60*(q.y>.18?(.80-q.y)/.62:(q.y+.72)/.90), cloth=smoothstep(e,-e,max(abs(q.x)-w,-.72-q.y)*.8);
+  float sticks=smoothstep(e,-e,min(abs(q.x),abs(q.y-.18))-.032)*cloth, t=clamp((-.52-p.y)/.42,0.,1.), tail=max(abs(p.x-.16-.62*t-.10*sin(t*9.))-.045,abs(p.y+.73)-.21);
+  return vec2(cloth*(1.-sticks),max(sticks,smoothstep(e,-e,tail))); }
+vec2 mark(vec2 p, float e, float fat){ return uMark>1.5?kiteMark(p,e):uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
 `;
 const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; uniform float uBare; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
 vec3 turned(vec3 v){ return vec3(uLie.y*v.x+uLie.x*v.z, v.y, uLie.y*v.z-uLie.x*v.x); }
@@ -132,7 +136,8 @@ void main(){ vK=aK; vQ=position; vec3 to=normalize(vec3(cameraPosition.x-uKite.x
 const KITE_FRAG = /* glsl */ `varying vec3 vP, vQ, vN; varying float vK; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
 void main(){ vec3 N=normalize(vN), alb; float a=1.;
   if(vK<.5){ float e=max(fwidth(vQ.x),fwidth(vQ.y)); vec2 m=mark(vQ.xy,e*.8+.004,.135); if(m.x+m.y<.5) discard;
-   if(uMark>.5){ alb=mod(floor(vQ.x*3.1+.5)+floor((vQ.y+.98)*2.5),2.)<.5?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
+   if(uMark>1.5){ vec2 q=mat2(.94,.34,-.34,.94)*(vQ.xy-vec2(-.06,.16)); alb=(q.x>0.)==(q.y>.18)?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
+   else if(uMark>.5){ alb=mod(floor(vQ.x*3.1+.5)+floor((vQ.y+.98)*2.5),2.)<.5?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
    else { vec2 q=vQ.xy-vec2(.10,.08); float seam=min(abs(q.x*.8+q.y*.35),abs(q.y-.02)); float half_=step(0.,q.x*.8+q.y*.35), up=step(.02,q.y); alb=half_==up?vec3(.80,.060,.035):vec3(.95,.56,.07);                 // patches of red and gold, to stand out against cloud
     alb=mix(alb,vec3(.93,.88,.76),max(smoothstep(e+.022,.012,seam),smoothstep(.80-e,.84,length(q/vec2(.68,.50))-.10*abs(sin(atan(q.y/.50,q.x/.68)*4.5+.4)))));   // with a curly white hem
     alb=mix(alb,vec3(.085,.060,.050),m.y);

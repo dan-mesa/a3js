@@ -33,7 +33,7 @@ export function createTally() {
     g.strokeStyle = 'rgb(255 255 255 / 0.14)'; g.lineWidth = 1; for (const r of finding ? [50, 100] : [20, 40]) { g.beginPath(); g.arc(R, R, r * k, 0, PI * 2); g.stroke(); }
     // The way in, or out: the end of a log.
     const hole = (h, r) => { const [x, y, away] = place(h.x, h.z); dot(x, y, r, '#1d140c', away || finding ? GOLD : 'rgb(255 253 244 / 0.8)'); };
-    if (finding) { logs.slice().reverse().forEach((h, i, a) => { g.globalAlpha = i === a.length - 1 ? 1 : 0.55; hole(h, i === a.length - 1 ? 5 : 3.5); }); g.globalAlpha = 1; } else on.board.draw(rules, { g, R, k, place, dot, hole });
+    if (finding) { logs.slice().reverse().forEach((h, i, a) => { g.globalAlpha = i === a.length - 1 ? 1 : 0.55; hole(h, i === a.length - 1 ? 5 : 3.5); }); g.globalAlpha = 1; } else on.board.draw(rules, { g, R, k, place, dot, hole, him });
     const a = yaw - him.heading; g.save(); g.translate(R, R); g.rotate(a); g.beginPath(); g.moveTo(0, -7); g.lineTo(4.6, 5); g.lineTo(0, 2.6); g.lineTo(-4.6, 5); g.closePath(); g.fillStyle = GOLD; g.strokeStyle = 'rgb(22 26 14 / 0.7)'; g.lineWidth = 1; g.fill(); g.stroke(); g.restore();
   }
   // Sits over where he should go when that is in view, and otherwise waits at the edge of the page on the side to turn to. When the round is over it shows the way out.

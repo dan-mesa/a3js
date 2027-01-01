@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd and a show ring to run at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run and a runaway kite to chase at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
 
 ```bash
 npm install
@@ -86,11 +86,11 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
 
 ### The hollow logs
 
-Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold or the show ring. Running back through it returns him to
-the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd` and `?ring` skip the walk.
+Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring or the runaway kite. Running back through it returns him to
+the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring` and `?kite` skip the walk.
 
 Logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near. The first, in sight of the start, leads to the sheep, and neighbours lead to different games. Three things lead to them: the compass in the corner points to the nearest for each game
-and says how far it is, a kite in the shape of a sheep or a hurdle flies over each, and bleating or barking can be heard from inside when he is close.
+and says how far it is, a kite in the shape of a sheep, a hurdle or a diamond flies over each, and bleating, barking or flapping can be heard from inside when he is close.
 
 - `src/hollow.js` is where they lie, what their walls stop, and how much light gets in; it draws nothing. `HOME` is the first, in sight of `OPEN`, where the game begins. `CELL` sets how far apart the rest are, `LEADS` which games they lead to, and `fits` what ground will do.
   Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
@@ -108,8 +108,19 @@ A knocked bar adds 5 seconds, a pole passed on the wrong side 2, and anything le
 - `src/ring.js` is the course, the rules and the points, and draws nothing. `COURSE` is the layout, in metres from the middle of the ring. Whether a bar falls is worked out from where his paws really are.
   He steadies himself for the poles (`pace`), since he cannot turn tightly enough at a run.
 - The ring is mown out of tall grass by `MOWN` in `src/terrain.js`, which `deep` reads in JavaScript and in the shaders.
-- `lead` in `src/ring.js` says which spot to make for next. `guide` in `src/hurdles.js` turns that into the arrow and the line, and `guided` in `src/field.js` lights the grass with them.
+- `lead` in `src/ring.js` says which spot to make for next. `createArrow` in `src/bunting.js` and `guide` in `src/hurdles.js` turn that into the arrow and the line, and `guided` in `src/field.js` lights the grass with them.
 - `src/hurdles.js` draws it. `src/bunting.js` has what it shares with the sheepfold: posts, pennants, flags, petals and shadows.
+
+### The runaway kite
+
+A kite with a snapped string is loose over the hills, with five bows on its tail. It flies straight over woods and tall grass, but he has to go round: trees stop him and tall grass slows him, and the map shows both.
+No two chases go the same way. When the wind drops, the tail dips up and down and a ring closes round its lowest bow. He slows by himself to run under it, and a leap as the ring turns gold takes the bow.
+The kite breaks free and flies on, lower, quicker and swinging wider each time, until the fifth bow brings it down. If he takes too long, the wind picks it up and it drops somewhere else.
+A bow is worth 200, and each in a row is worth more, up to ×5. A miss, or letting the wind have it, ends the row. Taking a bow at the top of a leap earns 100 more, and every second under 100 is worth 40.
+
+- `src/chase.js` is the flight, the rules and the points, and draws nothing. `LAND` is where it flies, `FLIGHT` how it behaves for each bow, `REACH` how near his mouth must come, and `#choose` picks where it drops next, with something in the way if it can.
+  `lead` is where the arrow points: straight at the kite, but round woods. Tall grass is left to the player.
+- `src/kite.js` draws it, its tail and the ring. `up` in `src/games.js` and `sky` in `src/chase.js` tip the lens up to keep it in the picture.
 
 ### Herding
 
@@ -134,3 +145,4 @@ so gathering a few first beats fetching them singly. Good barks and time to spar
 - `node tools/run-check.mjs` drives the live dog through every gait, on the flat, on hills and in tall grass, and reports how far planted paws slide, how far his legs overstretch, and the sharpest jolt.
 - `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.
 - `node tools/ring-check.mjs 12 0.12` runs 12 rounds of the show ring with a simple player whose jumps are up to 0.12 seconds out, and prints the same. Run it after changing anything in `src/ring.js`.
+- `node tools/chase-check.mjs 16 0.3` chases the kite 16 times with a simple player who leaps up to 0.3 seconds after the ring turns gold, and prints the same. Run it after changing anything in `src/chase.js`.

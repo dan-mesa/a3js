@@ -2,16 +2,21 @@
 // what its signpost and kite show in log.js (MARKS). To add one, give it a name in all three.
 //
 // Rules are a class that takes { block } and has: on, running, events, way (the log he comes and goes by), logs (every log there), begin(), end(), step(him), block(x, z, r, him),
-// pace(him), lying (what presses the grass down), done, busy (whether leaving now would lose something) and tally: { score, time, rosette, best }.
+// pace(him), sky (if the lens must look higher at times), lying (what presses the grass down), done, busy (whether leaving now would lose something) and tally: { score, time, rosette, best }.
 // `prompt` is for a game where the clock starts soon: what to do is shown at once. Scenery is a function of (renderer, rules) that gives a group with show(rules, x, z, camera, glow, light), cheer(event, time) and hide().
 import { Herd, FOLD, WAY, COUNT, TOGETHER, MOST } from './herd.js';
 import { createFlock } from './sheep.js';
 import { Ring, ROUTE, BEGIN, FINISH, COUNT as THINGS, FAULT } from './ring.js';
 import { createCourse } from './hurdles.js';
+import { Chase, BOWS, ROSETTES as KITE_ROSETTES } from './chase.js';
+import { createKite } from './kite.js';
+import { woods, deep, height } from './terrain.js';
 
 const { min, max } = Math, CREAM = '#fffdf4', GOLD = '#ffc94d';
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, tenths = (t) => { const n = Math.floor(t * 10 + 1e-6); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, '0')}.${n % 10}`; };
 const SHEEP = { black: 'The black sheep! ', lamb: 'A lamb! ', ewe: '' };
+// Woods and tall grass, for the map: what grows in each square of PLOT metres, remembered.
+const PLOT = 5, plots = new Map(), plot = (i, j) => { const key = i * 100003 + j; let p = plots.get(key); if (p === undefined) { const x = (i + 0.5) * PLOT, z = (j + 0.5) * PLOT; p = woods(x, z) > 0.12 ? 'rgb(28 66 22 / 0.85)' : deep(x, z) > 0.35 ? 'rgb(214 186 96 / 0.5)' : null; if (plots.size > 20000) plots.clear(); plots.set(key, p); } return p; };
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 export const GAMES = {
@@ -55,6 +60,25 @@ export const GAMES = {
       says: (e) => (e.type === 'clear' ? { text: `${e.neat ? 'Perfect! ' : ''}+${e.points}`, big: e.neat || e.times > 2 } : e.type === 'knock' && e.seconds ? { text: `Bar down, +${e.seconds} s`, bad: true } : e.type === 'missed' ? { text: `${e.n > 1 ? `${e.n} missed` : 'Missed one'}, +${e.seconds} s`, bad: true } : e.type === 'slip' ? { text: `Wrong side, +${e.seconds} s`, bad: true } : null),
       took: ({ tally: T }) => { const wrong = [T.faults && many(T.faults, 'bar') + ' down', T.slips && many(T.slips, 'pole') + ' wrong', T.missed && `${T.missed} missed`].filter(Boolean); return `Round in ${tenths(T.time)}, ${wrong.length ? wrong.join(', ') : 'all clear'}`; },
       parts: ({ tally: T }) => [['Done cleanly', T.parts.clear], [`In a row${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row], ['Perfect jumps', T.parts.neat], ['Time to spare', T.parts.time]],
+    },
+  },  kite: {
+    Rules: Chase, scenery: createKite, name: 'The Runaway Kite', lead: 'Runaway kite', stop: 'Stop the chase', again: 'Chase again', keep: 'dog-in-a-field.kite', rosettes: KITE_ROSETTES, wide: 0.9, up: 1,
+    icon: '<path d="M14 2l6 7-9.5 8L6.5 6zM9.6 17.6c-1.5.4-1.6 1.6-3 1.8-1.1.2-1.7-.5-2.8-.2a.9.9 0 0 0 .5 1.7c.8-.2 1.5.5 2.7.3 2-.3 2-1.7 3.2-2z" />',
+    prompt: true,
+    brief: 'Chase the kite, round the woods and tall grass. When its tail dips, get under it and leap as the ring turns gold. Five bows bring it down.',
+    call: () => ({ type: 'flap', rate: 0.8 + Math.random() * 0.3, gain: 1.6 }),
+    board: {
+      reach: 58, clock: tenths, count: (chase) => (chase.going || chase.done ? `${chase.tally.bows} of ${BOWS} bows` : 'Run to the kite'),
+      chain: ({ tally: T }) => (T.times && !T.done ? { text: `Next one ×${min(BOWS, T.times + 1)}` } : null),
+      goal: ({ kite, ripe }) => ({ x: kite.x, z: kite.z, high: kite.y - height(kite.x, kite.z) + 1.5, near: 6, lined: ripe }),
+      draw(chase, { g, R, k, place, dot, hole, him }) {
+        const n = Math.ceil(this.reach / PLOT), ci = Math.floor(him.x / PLOT), cj = Math.floor(him.z / PLOT), s = PLOT * k + 0.8; for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const tone = plot(i, j); if (!tone) continue; const [x, y, away] = place((i + 0.5) * PLOT, (j + 0.5) * PLOT); if (away) continue; g.fillStyle = tone; g.fillRect(x - s / 2, y - s / 2, s, s); }
+        hole(chase.way, 3.5); if (chase.done) return; const [x, y, away] = place(chase.tip.x, chase.tip.z); if (!away) { g.setLineDash([3, 3]); g.strokeStyle = GOLD; g.lineWidth = 1.5; g.beginPath(); g.moveTo(R, R); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
+        g.beginPath(); for (const [a, b] of [[0, -6.5], [4.6, -1], [0, 6.5], [-4.6, -1]]) g.lineTo(x + a, y + b); g.closePath(); g.fillStyle = '#d8402c'; g.fill(); g.strokeStyle = CREAM; g.lineWidth = 1.4; g.stroke();
+      },
+      says: (e) => (e.type === 'clear' ? { text: `${e.neat ? 'Perfect! ' : ''}+${e.points}`, big: true } : e.type === 'missed' ? { text: 'Just missed', bad: true } : e.type === 'away' ? { text: 'The wind has it again', bad: true } : null),
+      took: ({ tally: T }) => `Kite caught in ${tenths(T.time)}, ${T.missed ? many(T.missed, 'leap') + ' missed' : 'no leap missed'}`,
+      parts: ({ tally: T }) => [['Bows caught', T.parts.bows], [`In a row${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row], ['Perfect leaps', T.parts.neat], ['Time to spare', T.parts.time]],
     },
   },
 };

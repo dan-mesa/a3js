@@ -1,12 +1,12 @@
-// Show-day things that the sheepfold (sheep.js) and the show ring (hurdles.js) are both made of: painted posts, cords of pennants, flags that stream in the wind,
-// petals thrown up when something goes well, and the map of shadows they cast.
+// Show-day things that the games share (sheep.js, hurdles.js and kite.js): painted posts, cords of pennants, flags that stream in the wind,
+// petals thrown up when something goes well, the gold arrow that shows him the way, and the map of shadows they cast.
 import * as THREE from 'three';
 import { SUN_DIR, COMMON, material } from './shared.js';
 import { FIELD_GLSL, PLAIN } from './field.js';
 import { endless, own } from './world.js';
 import { origin, hash } from './terrain.js';
 
-const { lerp } = THREE.MathUtils, { sin, cos, hypot, sqrt, abs, max, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), f = (x) => x.toFixed(4);
+const { lerp, clamp, smoothstep } = THREE.MathUtils, { sin, cos, hypot, sqrt, abs, max, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), f = (x) => x.toFixed(4);
 export const WOOD = [0.24, 0.165, 0.10], PAINT = [0.72, 0.68, 0.60];
 export const BUNTING = [[0.62, 0.060, 0.045], [0.80, 0.72, 0.55], [0.74, 0.40, 0.045], [0.10, 0.25, 0.40]];
 
@@ -59,6 +59,20 @@ export function petals() {
   return m;
 }
 
+// ---- the way ---------------------------------------------------------------------------
+// An arrow in gold light on the grass (`guided` in field.js), ahead of him and bending towards where he should go.
+// It reaches well past him, because the lens is low behind him and he hides the first few metres.
+export function createArrow() {
+  let bend = 0, bright = 0;
+  return {
+    point(him, to, dt, on = 1) {
+      const ease = (rate) => 1 - Math.exp(-rate * dt); let turn = Math.atan2(to.x - him.x, to.z - him.z) - him.heading; turn -= PI * 2 * Math.round(turn / (PI * 2));
+      if (abs(turn) > 2.5 && turn * bend < 0) turn = -turn; bend += (clamp(turn, -2.3, 2.3) - bend) * ease(9); bright += (on - bright) * ease(6); const fast = smoothstep(abs(him.v), 1, 7);
+      own.uLead.value.set(him.x - origin.x, him.z - origin.z, sin(him.heading), cos(him.heading)); own.uBend.value.set(bend, lerp(4.3, 5.0, fast), lerp(1.0, 1.5, fast), bright < 0.01 ? 0 : bright);
+    },
+    off() { own.uBend.value.w = bend = bright = 0; },
+  };
+}
 
 // ---- shadows ---------------------------------------------------------------------------
 // Things are laid flat along the sun, as seen from above, into one map that ground and grass read (`openTo` in field.js). Red is sun lost, green is sky lost.
