@@ -10,6 +10,7 @@ const TAKES = {
   out: [8, 0.20, 0, {}], in: [8, 0.20, 0, {}],
   tit: [6, 1.25, 0, { type: 'bird', kind: 0 }], warbler: [7, 2.60, 0, { type: 'bird', kind: 1 }], blackbird: [6, 1.50, 0, { type: 'bird', kind: 2 }], pigeon: [2, 1.45, 0, { type: 'bird', kind: 3 }],
   bark: [6, 0.42, 0.01, {}], baa: [5, 1.05, 0, {}], maa: [4, 0.72, 0, {}], chime: [1, 1.9, 0, {}], whistle: [1, 1.2, 0, {}],                    // herding
+  fling: [3, 1.0, 0.004, {}], snap: [3, 0.3, 0.003, {}],                                                                                           // the long throw
   knock: [3, 0.62, 0.004, {}], flap: [6, 0.5, 0.003, {}],                                                                                          // the show ring, and the runaway kite
 };
 const HIS = 0.8, BREATH = 1.9;                                     // how loud he is (the film's close shots are about 1.4), and his breath on top of that
@@ -94,6 +95,8 @@ export class Meadow {
     else if (e.type === 'yap') this.#play('bark', { gain: 0.5 * clamp(5 / d, 0.05, 1), echo: 0.14 * clamp(12 / d, 0.25, 1), pan, dull: min(dull, 2600), rate: e.rate });
     else if (e.type === 'knock') this.#play('knock', { gain: 0.8 * clamp(4 / d, 0.1, 1), echo: 0.12, pan, dull });
     else if (e.type === 'flap') this.#play('flap', { gain: 0.6 * (e.gain ?? 1) * clamp(6 / d, 0.05, 1), echo: 0.04, pan, dull, rate: (e.rate ?? 1) * (0.85 + random() * 0.3) });
+    else if (e.type === 'fling') this.#play('fling', { gain: 0.9 * clamp(7 / d, 0.15, 1), echo: 0.16, pan, dull });
+    else if (e.type === 'snap') this.#play('snap', { gain: 0.8, echo: 0.08, pan: pan * 0.5 });
     else if (e.type === 'gust') { this.#play('flap', { gain: 0.9, echo: 0.1, pan, rate: 0.8 }); this.#play('brush', { gain: 0.5, echo: 0.1, pan, rate: 0.7 }); }
     else if (e.type === 'slip' || e.type === 'missed' || e.type === 'away') [3, 0].forEach((n, i) => this.#play('chime', { gain: 0.5, echo: 0.2, pan: pan * 0.4, rate: note(n - 12), when: i * 0.13 }));
     else if (e.type === 'pole') this.#play('chime', { gain: 0.34, echo: 0.15, pan, rate: note(LADDER[e.n] + 12) });

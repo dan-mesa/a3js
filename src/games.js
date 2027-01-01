@@ -11,6 +11,8 @@ import { Ring, ROUTE, BEGIN, FINISH, COUNT as THINGS, FAULT, ROSETTES as RING_RO
 import { createCourse } from './hurdles.js';
 import { Chase, BOWS, ROSETTES as KITE_ROSETTES } from './chase.js';
 import { createKite } from './kite.js';
+import { Throw, COUNT as DISCS, ROSETTES as THROW_ROSETTES } from './throw.js';
+import { createThrow } from './disc.js';
 import { woods, deep, height } from './terrain.js';
 
 const { min, max } = Math, CREAM = '#fffdf4', GOLD = '#ffc94d';
@@ -80,6 +82,29 @@ export const GAMES = {
       says: (e) => (e.type === 'clear' ? { text: `${e.neat ? 'Perfect! ' : ''}+${e.points}`, big: true } : e.type === 'missed' ? { text: 'Just missed', bad: true } : e.type === 'away' ? { text: 'The wind has it again', bad: true } : null),
       took: ({ tally: T }) => `Kite caught in ${tenths(T.time)}, ${T.missed ? many(T.missed, 'leap') + ' missed' : 'no leap missed'}`,
       parts: ({ tally: T }) => [['Bows caught', T.parts.bows], [`In a row${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row], ['Perfect leaps', T.parts.neat], ['Time to spare', T.parts.time]],
+    },
+  },
+  throw: {
+    Rules: Throw, scenery: createThrow, name: 'The Long Throw', lead: 'Flying discs', stop: 'Leave the field', again: 'Throw again', keep: 'dog-in-a-field.throw', rosettes: THROW_ROSETTES, wide: 1, up: 1,
+    icon: '<path fill-rule="evenodd" d="M12.9 5.2c5-1.5 9.3-.9 9.800 1.200.6 2.300-3.300 5.200-8.300 6.600s-9.300.8-9.900-1.400c-.5-2.200 3.400-5 8.400-6.400zm.5 1.900c-3 .8-5.200 2.200-4.900 3.200.2 1 2.800 1.100 5.700.300s5.100-2.200 4.900-3.200c-.3-1-2.800-1.100-5.700-.3zM4.700 14.300c2 1.500 6.100 1.700 10.300.500 3.500-.9 6.400-2.600 7.700-4.400.1 2.300-3.500 5-8.200 6.300-5 1.300-9.300.6-9.800-1.500zM2.600 18.700l5.400 1.500a.8.8 0 0 1-.4 1.600l-5.400-1.500a.8.8 0 0 1 .4-1.600z" />',
+    prompt: true,
+    brief: 'Stand in the ring to have a disc thrown. Follow the arrow, but watch the wind: it bends every flight. Leap as the circle turns gold.',
+    call: () => ({ type: 'yap', rate: 0.8 + Math.random() * 0.7 }),
+    board: {
+      reach: 48, clock: () => '', count: ({ tally: T, going }) => (T.done ? `${T.caught} of ${DISCS} caught` : going ? `Throw ${T.n + 1} of ${DISCS}` : 'Go to the ring'),
+      chain: ({ tally: T }) => (T.times && !T.done ? { text: `Next one ×${min(5, T.times + 1)}` } : null),
+      goal: ({ mode, disc: d, from, ripe }) => (mode === 'fly' ? { x: d.x, z: d.z, high: d.up + 1, near: 0, lined: ripe } : { ...from.ring, high: 2, near: 2.6, lined: false }),
+      draw(game, { g, R, k, place, dot, hole, him }) {
+        hole(game.way, 3.5); if (game.done) return; const { mode, disc: d, air } = game, flying = mode === 'fly';
+        const [rx, ry, off] = place(game.from.ring.x, game.from.ring.z); if (!flying) dot(rx, ry, off ? 4 : max(5, 2.6 * k), off ? GOLD : 'rgb(255 201 77 / 0.35)', GOLD);
+        if (flying) { const p = game.spot(), [x, y, away] = place(p.x, p.z), [dx, dy] = place(d.x, d.z); g.setLineDash([3, 3]); g.strokeStyle = GOLD; g.lineWidth = 1.5; g.beginPath(); g.moveTo(dx, dy); g.lineTo(x, y); g.stroke(); g.setLineDash([]); dot(x, y, away ? 3.5 : 5, 'rgb(255 201 77 / 0.35)', GOLD); dot(dx, dy, 3.4, '#d8402c', CREAM); }
+        // The wind: two arrows on the map, longer the harder it blows.
+        const v = Math.hypot(air.x, air.z); if (v > 0.5) { const [ax, ay] = place(him.x + air.x, him.z + air.z, true), l = Math.hypot(ax - R, ay - R) || 1, ux = (ax - R) / l, uy = (ay - R) / l, long = 7 + v * 1.5; g.strokeStyle = 'rgb(206 232 255 / 0.85)'; g.lineWidth = 1.6; g.lineCap = 'round';
+          for (const s of [-1, 1]) { const cx = R - uy * s * R * 0.46, cy = R + ux * s * R * 0.46, a = long * 0.5; g.beginPath(); g.moveTo(cx - ux * a, cy - uy * a); g.lineTo(cx + ux * a, cy + uy * a); g.lineTo(cx + ux * (a - 4) - uy * 3, cy + uy * (a - 4) + ux * 3); g.moveTo(cx + ux * a, cy + uy * a); g.lineTo(cx + ux * (a - 4) + uy * 3, cy + uy * (a - 4) - ux * 3); g.stroke(); } g.lineCap = 'butt'; }
+      },
+      says: (e) => (e.type === 'clear' ? { text: `${e.neat ? 'Sky high! ' : ''}${e.metres} m  +${e.points}`, big: e.neat || e.times > 2 } : e.type === 'missed' ? { text: 'Down it goes', bad: true } : null),
+      took: ({ tally: T }) => (T.caught ? `${T.caught} of ${DISCS} caught, the longest at ${T.farthest} m` : 'Not one caught this time'),
+      parts: ({ tally: T }) => [['Metres flown', T.parts.long], ['High catches', T.parts.high], [`In a row${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row]],
     },
   },
 };
