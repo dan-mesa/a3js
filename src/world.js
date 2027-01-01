@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { COMMON, SUN_DIR, material } from './shared.js';
 import { ribbonBatch, dataTexture } from './batch.js';
 import { fieldMaterial, FIELD_GLSL, GROUND_VERT, GROUND_FRAG, GRASS_VERT, SEED_FRAG, DAISY_VERT, PLAIN, daisy, pollen } from './field.js';
-import { TERRAIN, CUT, HUE_TILE, TALL, height, origin, centreOn, hash, woods, deep, beyond } from './terrain.js';
+import { TERRAIN, CUT, LAWN, HUE_TILE, TALL, height, origin, centreOn, hash, woods, deep, beyond } from './terrain.js';
 import { PARTING } from './parting.js';
 import { nearest, within, OPEN } from './hollow.js';
 import { FOLD, WAY as FOLD_WAY } from './herd.js';
@@ -12,6 +12,7 @@ import { RING, WAY as RING_WAY } from './ring.js';
 import { WAY as KITE_WAY } from './chase.js';
 import { WAY as THROW_WAY } from './throw.js';
 import { WAY as BRAMBLE_WAY } from './search.js';
+import { WAY as PICNIC_WAY } from './picnic.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 let seed = 23; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -19,6 +20,7 @@ const EARTH = 860;            // how far the ground reaches
 const SHADE = { size: 320, res: 1024, step: 10 };
 export const own = { ...TERRAIN, ...PARTING, uHue: { value: null }, uShade: { value: null }, uShadeAt: { value: new THREE.Vector3(0, 0, 1 / SHADE.size) }, uCentre: { value: new THREE.Vector2() }, uSee: { value: new THREE.Vector2() }, // uSee.x: the height of his back
   uCast: { value: null }, uCastAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4() }, uLead: { value: new THREE.Vector4() }, uBend: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector4() }, uWinds: { value: new THREE.Vector4() }, uWound: { value: 0 },  // shadows of what a game has put out, and its chalk ring: sheep.js, hurdles.js and kite.js set them
+  uWatch: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uWary: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uFar: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uWatching: { value: 0 },  // what the geese can see: geese.js
   uLog: { value: new THREE.Vector4() }, uLogSun: { value: new THREE.Vector4() } };                                                               // the nearest hollow log: log.js
 export const endless = (o) => fieldMaterial({ ...o, defines: { ENDLESS: 1, ...o.defines }, uniforms: { ...own, ...o.uniforms } });
 
@@ -151,9 +153,9 @@ function growTree({ H, W, low, shrub }) {
   return LEVELS.map((L, i) => [pack(leaf(L)), pack([() => wood(9, count), () => wood(6, shrub ? 3 : 7), () => wood(4, 0)][i]())]);
 }
 
-// No tree or bush grows on the paths and clearings where he sets out, the sheepfold, the show ring or the field where discs are thrown, or on the hollow logs and the ways in.
+// No tree or bush grows on the paths and clearings where he sets out, the sheepfold, the show ring, the field where discs are thrown or the lawn of the picnic, or on the hollow logs and the ways in.
 const besideLog = (h, x, z) => { const { along, across } = within(h, x, z); return Math.abs(along) < 13 && Math.abs(across) < 5.5; };
-const clearHere = (x, z) => beyond(x, z) > 1.5 && Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && Math.hypot(x - RING.x, z - RING.z) > RING.r + 3 && !besideLog(FOLD_WAY, x, z) && !besideLog(RING_WAY, x, z) && !besideLog(KITE_WAY, x, z) && Math.hypot(x - CUT.x, z - CUT.z) > CUT.r - 2 && !besideLog(THROW_WAY, x, z) && !besideLog(BRAMBLE_WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
+const clearHere = (x, z) => beyond(x, z) > 1.5 && Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && Math.hypot(x - RING.x, z - RING.z) > RING.r + 3 && !besideLog(FOLD_WAY, x, z) && !besideLog(RING_WAY, x, z) && !besideLog(KITE_WAY, x, z) && Math.hypot(x - CUT.x, z - CUT.z) > CUT.r - 2 && !besideLog(THROW_WAY, x, z) && !besideLog(BRAMBLE_WAY, x, z) && Math.hypot(x - LAWN.x, z - LAWN.z) > LAWN.r + LAWN.band + 2 && !besideLog(PICNIC_WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
 const CHUNK = 72, SPACE = 8;    // trees are looked up in squares of CHUNK metres, at most one tree every SPACE metres
 class Trees {
   constructor(renderer) {

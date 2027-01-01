@@ -141,7 +141,7 @@ svg { fill: currentColor; display: block; }
 .track:hover .tip, .track.drag .tip { opacity: 1; }
 .if-paused, .if-muted, .paused .if-playing, .muted .if-sound { display: none; }
 .paused .if-paused, .muted .if-muted { display: inline; }
-/* Five games to find: on a phone each takes one line. */
+/* Six games to find: on a phone each takes one line. */
 @media (max-width: 520px), (max-height: 480px) { .tally .find { gap: 5px; } .find > span { gap: 7px; } .find svg { width: 19px; height: 19px; } .find b, .find > span > span > span { display: inline; margin: 0 6px 0 0; } .find b { font-size: 13.5px; } .find span span span { font-size: 12.5px; } }
 @media (max-width: 520px) { .bar time { display: none; } .map { width: 92px; height: 92px; } .tally { gap: 11px; } .finding .map { width: 66px; height: 66px; } .place { top: 21%; } .tally output { font-size: 27px; } .gaming.touch #brief { top: calc(158px + env(safe-area-inset-top)); } }
 @media (max-height: 480px) { .menu { flex-direction: row; } .map { width: 92px; height: 92px; } .finding .map { width: 66px; height: 66px; } .place { top: 24%; } .card:not([hidden]) { width: min(600px, calc(100vw - 32px)); display: flex; align-items: center; gap: 26px; padding: 16px 24px; } .card > :last-child { flex: 1; } .card h2 { font-size: 21px; white-space: nowrap; } .card dl { margin: 0; gap: 5px 12px; } .choose { margin-top: 11px; }

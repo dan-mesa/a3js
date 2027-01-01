@@ -15,7 +15,9 @@ import { Throw, COUNT as DISCS, ROSETTES as THROW_ROSETTES } from './throw.js';
 import { createThrow } from './disc.js';
 import { Search, WAY as LAIR, WIND, THINGS as FINDS, ROSETTES as BRAMBLE_ROSETTES } from './search.js';
 import { createWool } from './wool.js';
-import { woods, deep, height, GROWN } from './terrain.js';
+import { Picnic, COUNT as TREATS, ROSETTES as PICNIC_ROSETTES } from './picnic.js';
+import { createGeese } from './geese.js';
+import { woods, deep, height, GROWN, LAWN, CLUMPS, VIEW } from './terrain.js';
 
 const { min, max, PI } = Math, CREAM = '#fffdf4', GOLD = '#ffc94d';
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, tenths = (t) => { const n = Math.floor(t * 10 + 1e-6); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, '0')}.${n % 10}`; };
@@ -130,6 +132,29 @@ export const GAMES = {
       says: (e) => (e.type === 'clear' ? { text: `${e.ram ? 'Bramble! ' : 'Wool! '}+${e.points}`, big: true } : e.type === 'cold' ? { text: 'Lost the scent', bad: true } : null),
       took: ({ tally: T }) => `Bramble found in ${minutes(T.time)}, ${T.lost ? `scent lost ${T.lost === 1 ? 'once' : `${T.lost} times`}` : 'scent never lost'}`,
       parts: ({ tally: T }) => [['Wool and Bramble found', T.parts.found], [`Kept the scent${T.best > 1 ? `, ${T.best} in a row` : ''}`, T.parts.row], ['Time to spare', T.parts.time]],
+    },
+  },
+  picnic: {
+    Rules: Picnic, scenery: createGeese, name: 'The Picnic', lead: 'Picnic', stop: 'Leave the picnic', again: 'Steal it again', keep: 'dog-in-a-field.picnic', rosettes: PICNIC_ROSETTES, wide: 1,
+    icon: '<path fill="none" stroke="currentColor" stroke-width="5.4" stroke-linecap="round" d="M3.9 7.200c.3 2.200 1 3.800 2.200 5.100M10.200 15.700c1.300.4 2.500.4 3.800 0M17.900 12.300c1.200-1.300 1.900-2.900 2.200-5.100" /><path fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" d="M3.800 5V2.600M6.600 13l3 2.400M17.400 13l-3 2.400M20.200 5V2.600" />',
+    prompt: true,
+    brief: 'Steal the picnic and eat it in the tall grass, where geese cannot see. Jump to look over it. Keep out of their light, and freeze if one stares. <span class="if-keys"><kbd>Shift</kbd> runs, but they will hear.</span><span class="if-touch">Push the stick to its rim to run, but they will hear.</span>',
+    call: () => ({ type: 'honk', rate: 0.9 + Math.random() * 0.25, gain: 0.8 }),
+    board: {
+      reach: 30, clock: minutes, count: ({ tally: T }) => `${T.eaten} of ${TREATS} eaten`,
+      chain: (picnic) => { const text = picnic.word; return text ? { left: picnic.hunted ? 1 : picnic.wary, text, tell: true } : null; },
+      goal(picnic) { const { him } = picnic; if (picnic.hunted || !him || picnic.eating >= 0) return { x: 0, z: 0, high: 0, near: Infinity, lined: false }; const p = picnic.lead(him); return { x: p.x, z: p.z, high: picnic.carry ? 2 : 1.1, near: 0, lined: !!picnic.carry }; },
+      // The lawn, the clumps of tall grass, the rug, and every goose he has lately seen, with what it can see.
+      draw(picnic, { g, R, k, place, dot, hole }) {
+        const [cx, cy] = place(LAWN.x, LAWN.z, true), tall = 'rgb(214 186 96 / 0.50)'; g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, PI * 2); g.clip(); g.fillStyle = g.strokeStyle = tall; g.lineWidth = LAWN.band * k; g.beginPath(); g.arc(cx, cy, (LAWN.r + LAWN.band / 2) * k, 0, PI * 2); g.stroke(); for (const [a, b, r] of CLUMPS) { const [x, y] = place(LAWN.x + a, LAWN.z + b, true); g.beginPath(); g.arc(x, y, r * k, 0, PI * 2); g.fill(); }
+        if (picnic.carry) { g.strokeStyle = GOLD; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, (LAWN.r + 0.5) * k, 0, PI * 2); g.stroke(); }
+        g.fillStyle = '#d8402c'; g.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const u = a * LAWN.wide, v = b * LAWN.long, [x, y] = place(LAWN.x + Math.cos(LAWN.turn) * u + Math.sin(LAWN.turn) * v, LAWN.z - Math.sin(LAWN.turn) * u + Math.cos(LAWN.turn) * v, true); g.lineTo(x, y); } g.closePath(); g.fill(); g.strokeStyle = CREAM; g.lineWidth = 1.2; g.stroke();
+        if (picnic.loud > 1.2) { g.strokeStyle = 'rgb(255 253 244 / 0.7)'; g.lineWidth = 1.2; g.beginPath(); g.arc(R, R, picnic.loud * k, 0, PI * 2); g.stroke(); }
+        for (const o of picnic.geese) { if (o.known <= 0) continue; const [x, y] = place(o.x, o.z, true), tone = o.mood === 'chase' ? '255 90 60' : o.aware > 0.33 ? '255 170 60' : '255 253 244'; g.globalAlpha = min(1, o.known / 2); if (o.reach > 1) { g.fillStyle = `rgb(${tone} / 0.34)`; g.beginPath(); g.moveTo(x, y); for (let i = 0; i <= 8; i++) { const a = o.heading + o.look + (i / 4 - 1) * VIEW, [X, Y] = place(o.x + Math.sin(a) * o.reach, o.z + Math.cos(a) * o.reach, true); g.lineTo(X, Y); } g.closePath(); g.fill(); } dot(x, y, 2.8, `rgb(${tone})`, '#1c1512'); } g.globalAlpha = 1; g.restore(); hole(picnic.way, 3.5);
+      },
+      says: (e) => (e.type === 'take' ? { text: `Got the ${e.name}!` } : e.type === 'clear' ? { text: `${e.times > 1 ? 'Unseen! ' : 'Yum! '}+${e.points}${e.times > 1 ? ` ×${e.times}` : ''}`, big: true } : e.type === 'spotted' ? { text: 'Honk!', bad: true } : e.type === 'pecked' ? { text: e.name ? `Pecked! The ${e.name} ${e.name === 'sausages' ? 'are' : 'is'} back on the rug` : 'Pecked!', bad: true } : null),
+      took: ({ tally: T }) => `All of it eaten in ${minutes(T.time)}, ${T.seen ? `chased ${T.seen === 1 ? 'once' : `${T.seen} times`}` : 'and nobody saw a thing'}`,
+      parts: ({ tally: T }) => [['Things eaten', T.parts.food], [`Unseen${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row], ['Time to spare', T.parts.time]],
     },
   },
 };

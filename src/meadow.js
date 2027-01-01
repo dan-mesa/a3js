@@ -11,7 +11,7 @@ const TAKES = {
   tit: [6, 1.25, 0, { type: 'bird', kind: 0 }], warbler: [7, 2.60, 0, { type: 'bird', kind: 1 }], blackbird: [6, 1.50, 0, { type: 'bird', kind: 2 }], pigeon: [2, 1.45, 0, { type: 'bird', kind: 3 }],
   bark: [6, 0.42, 0.01, {}], baa: [5, 1.05, 0, {}], maa: [4, 0.72, 0, {}], chime: [1, 1.9, 0, {}], whistle: [1, 1.2, 0, {}],                    // herding
   fling: [3, 1.0, 0.004, {}], snap: [3, 0.3, 0.003, {}],                                                                                           // the long throw
-  knock: [3, 0.62, 0.004, {}], flap: [6, 0.5, 0.003, {}], sniff: [6, 0.24, 0, {}], squeak: [2, 0.42, 0.004, { dur: 0.15 }],                                                                                          // the show ring, the runaway kite, and Lost Bramble
+  knock: [3, 0.62, 0.004, {}], flap: [6, 0.5, 0.003, {}], sniff: [6, 0.24, 0, {}], squeak: [2, 0.42, 0.004, { dur: 0.15 }], honk: [6, 0.55, 0.004, {}], hiss: [3, 0.7, 0, {}], munch: [5, 0.26, 0.004, {}],                                                                                          // the show ring, the runaway kite, Lost Bramble, and the picnic
 };
 const HIS = 0.8, BREATH = 1.9;                                     // how loud he is (the film's close shots are about 1.4), and his breath on top of that
 // Seconds between phrases, and loudness at 42 m.
@@ -98,8 +98,13 @@ export class Meadow {
     else if (e.type === 'fling') this.#play('fling', { gain: 0.9 * clamp(7 / d, 0.15, 1), echo: 0.16, pan, dull });
     else if (e.type === 'snap') this.#play('snap', { gain: 0.8, echo: 0.08, pan: pan * 0.5 });
     else if (e.type === 'squeak') this.#play('squeak', { gain: 1.1 * (e.gain ?? 1) * clamp(5 / d, 0.05, 1), echo: 0.10 * clamp(12 / d, 0.25, 1), pan, dull, rate: e.rate ?? 1 });
+    else if (e.type === 'honk') this.#play('honk', { gain: 0.75 * (e.gain ?? 1) * clamp(5 / d, 0.06, 1), echo: 0.12 * (e.gain ?? 1) * clamp(12 / d, 0.25, 1), pan, dull, rate: e.rate ?? 1 });
+    else if (e.type === 'hiss') this.#play('hiss', { gain: 0.6 * clamp(3 / d, 0.1, 1), pan, dull });
+    else if (e.type === 'munch') this.#play('munch', { gain: 0.8, echo: 0.04, pan: pan * 0.5 });
+    else if (e.type === 'take') this.#play('snap', { gain: 0.55, echo: 0.06, pan: pan * 0.5, rate: 0.8 });
+    else if (e.type === 'yelp') this.#play('bark', { gain: 0.6, echo: 0.12, pan, rate: 1.7 });
     else if (e.type === 'gust') { this.#play('flap', { gain: 0.9, echo: 0.1, pan, rate: 0.8 }); this.#play('brush', { gain: 0.5, echo: 0.1, pan, rate: 0.7 }); }
-    else if (e.type === 'slip' || e.type === 'missed' || e.type === 'away' || e.type === 'cold') [3, 0].forEach((n, i) => this.#play('chime', { gain: 0.5, echo: 0.2, pan: pan * 0.4, rate: note(n - 12), when: i * 0.13 }));
+    else if (e.type === 'slip' || e.type === 'missed' || e.type === 'away' || e.type === 'cold' || e.type === 'pecked') [3, 0].forEach((n, i) => this.#play('chime', { gain: 0.5, echo: 0.2, pan: pan * 0.4, rate: note(n - 12), when: i * 0.13 }));
     else if (e.type === 'pole') this.#play('chime', { gain: 0.34, echo: 0.15, pan, rate: note(LADDER[e.n] + 12) });
     else if (e.type === 'clear') { const n = LADDER[e.n] ?? 0; this.#play('chime', { gain: 0.8, echo: 0.35, pan: pan * 0.4, rate: note(n) }); if (e.neat) [7, 12].forEach((k, i) => this.#play('chime', { gain: 0.42, echo: 0.3, pan: pan * 0.4, rate: note(n + k), when: 0.07 * (i + 1) })); }
     else if (e.type === 'hoof' && d < 18) this.#play('pound', { gain: 0.34 * e.gain * clamp(3.2 / d, 0, 1), pan, dull, rate: 0.86 + random() * 0.2 });

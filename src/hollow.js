@@ -1,4 +1,4 @@
-// Hollow logs, big enough to run through. Trotting into one in the meadow takes him to a game: the sheepfold (herd.js), the show ring (ring.js), the runaway kite (chase.js), the long throw (throw.js) or Lost Bramble (search.js), and back again.
+// Hollow logs, big enough to run through. Trotting into one in the meadow takes him to a game: the sheepfold (herd.js), the show ring (ring.js), the runaway kite (chase.js), the long throw (throw.js), Lost Bramble (search.js) or the picnic (picnic.js), and back again.
 // This says where they lie, what their walls stop and what light gets in. log.js draws them. They are a function of place, like everything here,
 // and lie all over the meadow, so there is always one within a few hundred metres. Where he sets out, there is one for each game in a circle around him.
 import { SUN_DIR } from './shared.js';
@@ -23,7 +23,7 @@ export const spot = (h, along, across = 0) => ({ x: h.x + h.s * along + h.c * ac
 export const OPEN = { x: ROUND.x, z: ROUND.z, heading: ROUND.turn };            // where the game opens: facing down the first path and the longest view, the sun over his shoulder
 // Around him as he sets out, one for each game, evenly spaced and end on to him (ROUND in terrain.js, whose `n` must be the number of games).
 // Past FAR metres from there, one in every square of CELL metres, on gentle open ground. Neighbouring squares lead to different games.
-const CELL = 300, FAR = 300, LEADS = ['herd', 'ring', 'kite', 'throw', 'bramble'], cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
+const CELL = 300, FAR = 300, LEADS = ['herd', 'ring', 'kite', 'throw', 'bramble', 'picnic'], cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
 const CIRCLE = LEADS.map((game, i) => { const a = ROUND.turn + i * PI * 2 / ROUND.n; return lay(OPEN.x + sin(a) * ROUND.r, OPEN.z + cos(a) * ROUND.r, a, game); });
 function fits(x, z, heading) {
   for (const r of [0, 4, 9]) for (let k = 0; k < (r ? 8 : 1); k++) { const X = x + sin(k * PI / 4) * r, Z = z + cos(k * PI / 4) * r; if (deep(X, Z) > 0.01 || woods(X, Z) > 0.02) return false; }

@@ -54,8 +54,8 @@ export class Runner {
   constructor({ ground, slope, block = () => null, deep = () => 0 }) { this.deepAt = deep; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(SIZE); this.was = new Float64Array(SIZE); this.place(0, 0, 0); }
   place(x, z, heading) {
     Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z) });
-    // What a game may ask of him, each 0 to 1: his nose to the ground, how keen he is (it shows in his tail), something held in his mouth, and a bite on it.
-    Object.assign(this, { nose: 0, keen: 0, hold: 0, bite: 0, whiff: 9 });
+    // What a game may ask of him, each 0 to 1: his nose to the ground, how keen he is (it shows in his tail), something held in his mouth, and a bite on it; and how low he goes, to creep.
+    Object.assign(this, { low: 0, nose: 0, keen: 0, hold: 0, bite: 0, whiff: 9 });
     this.prints = []; this.falls = footfalls(0, []); this.order = []; this.paws = LEG_NAMES.map(() => pawState()); this.events = [];
     this.smooth = new Spring(2.6, 1, CONTROLS.length); CONTROLS.forEach((k, i) => { this.smooth.x[i] = S[k]; });
     this.head = new Spring(1.4, 0.92, 2); this.tail = new Spring(1.9, 0.42, 2); this.push = new Spring(2.6, 1); this.dip = new Spring(2.7, 0.5, 2); this.coat = new Coat();
@@ -164,6 +164,8 @@ export class Runner {
     const d0 = this.dip.step(0, 0, dt), d1 = this.dip.step(1, 0, dt); c.cy += Math.max(d0, -0.12); c.hy += Math.max(d1, -0.10); c.np -= d0 * 1.6;
     // Nose down to a scent, with a dab at each sniff, and working from side to side.
     this.whiff += dt; if (this.nose) { const n = this.nose, P = POSTURES.sniff; for (const q of ['cy', 'cz', 'cp', 'np', 'nl', 'hdp']) c[q] = lerp(c[q], P[q], n); const dab = Math.sin(Math.PI * clamp(this.whiff / 0.13, 0, 1)) * Math.min(1, n * 2); c.np -= 0.03 * dab; c.hdp -= 0.07 * dab; c.nw += 0.16 * n * Math.sin(this.t * 2.3) * (1 - this.hold); c.hdw += 0.10 * n * Math.sin(this.t * 2.3 - 0.5) * (1 - this.hold); }
+    // Creeping: shoulders and hips sunk, head held out low and level, tail down.
+    if (this.low) { const n = this.low * (1 - this.airy) * (1 - 0.7 * this.nose); c.cy -= 0.070 * n; c.hy -= 0.052 * n; c.np += 0.34 * n; c.nl += 0.05 * n; c.hdp -= 0.02 * n; c.tl -= 0.45 * n; c.cz += 0.012 * n; }
     // The land under each end of him.
     const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.slope(this.x + sx * mid, this.z + sz * mid);
     c.cy += (this.ground(this.x + sx * 0.10, this.z + sz * 0.10) - under) * held; c.hy += (this.ground(this.x - sx * 0.27, this.z - sz * 0.27) - under) * held;

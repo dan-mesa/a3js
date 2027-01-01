@@ -24,7 +24,7 @@ const LIGHTER = [
   { pixels: 0.70e6, grass: 0.25, coat: 0.26, cost: 0.62 },
   { pixels: 0.50e6, grass: 0.16, coat: 0.22, cost: 0.56 },
 ], AIM_MS = 11;   // of the 16.7 a frame may take; running in tall grass needs the rest
-const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump' };
+const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash' };
 
 // The logs to draw from a place, nearest first: the nearest two, and any whose kite is near enough to choose between. The circle he sets out from is 100 metres across.
 const INSIGHT = 130, logsBy = (x, z) => nearest(x, z, SHOWN).filter((n, i) => i < 2 || n.d < INSIGHT).map((n) => n.h);
@@ -36,7 +36,7 @@ export function createGame(stage) {
   const block = (x, z, r) => { if (play) return play.block(x, z, r, true); let out = trees(x, z, r); for (const h of lying) { const w = walls(h, x, z, r); if (w && (!out || w.gap > out.gap)) out = w; } return out; };
   const him = new Runner({ ground: height, slope, block, deep }), press = new Press(renderer), parting = new Parting(renderer);
   const down = new Set(), mouse = { x: 0, y: 0 }; let leap = false, late = 0, sun = 1, time = 0;
-  const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0, up: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();
+  const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0, up: 0, peek: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();
   const game = { him, world, view, events: [], glow: 0, get play() { return play; }, get kind() { return kind; }, started: false, onStart: null, onPass: null, asking: false, hollow: 0, get logs() { return lying; }, get passing() { return !!pass; }, level: null, levels: LIGHTER, lighten: (level) => lighten(level) };
 
   function settle(heading) { Object.assign(view, { yaw: heading, dist: 2.7, y: height(him.x, him.z), wide: 0, lift: 0, turn: 0, tip: 0, idle: 9, fov: 40 }); late = 0; game.started = false; parting.off(); }
@@ -107,7 +107,7 @@ export function createGame(stage) {
   };
   function asked() {
     const jump = leap, steered = touch.read(); leap = false; if (steered) return { ...steered, jump };
-    const back = down.has('down'); return { forward: down.has('up') && !back ? 1 : 0, back, turn: (down.has('left') ? 1 : 0) - (down.has('right') ? 1 : 0), jump };
+    const back = down.has('down'); return { forward: down.has('up') && !back ? 1 : 0, back, turn: (down.has('left') ? 1 : 0) - (down.has('right') ? 1 : 0), jump, dash: down.has('dash') };
   }
 
   // ---- time -------------------------------------------------------------------------
@@ -116,7 +116,7 @@ export function createGame(stage) {
     him.events.length = 0; game.events = []; if (play) play.events.length = 0; late = Math.min(late + dt, 0.12); time += dt; lying = play ? around(play.logs) : pass ? [pass.h, ...logsBy(him.x, him.z).filter((h) => h !== pass.h)].slice(0, SHOWN) : logsBy(him.x, him.z);
     while (late >= DT - 1e-6) {
       let ask = input ?? asked(); mindLog(); game.asking = !pass && !!(ask.forward || ask.back || ask.turn || ask.jump); if (!game.started && game.asking) { game.started = true; if (play) play.running = true; game.onStart?.(); }
-      if (pass) ask = led(); him.step({ ...ask, eye, most: Math.min(ask.limit ?? Infinity, play?.pace(him) ?? Infinity) }); play?.step(him); late -= DT; if (input) input = { ...input, jump: false };
+      if (pass) ask = led(); if (play) play.dash = !!ask.dash; him.step({ ...ask, eye, most: Math.min(ask.limit ?? Infinity, play?.pace(him) ?? Infinity) }); play?.step(him); late -= DT; if (input) input = { ...input, jump: false };
     }
     if (play) for (const e of play.events) { if (e.type === 'home' || e.type === 'done') game.glow = 1; scene.cheer(e, time + 40); }
     if (!play && (call -= dt) < 0) { const h = lying[0]; call = 4 + Math.random() * 6; if (Math.hypot(h.x - him.x, h.z - him.z) < 80) game.events.push({ ...GAMES[h.game].call(), x: h.x, z: h.z }); }    // what is at the other end can be heard
@@ -130,7 +130,7 @@ export function createGame(stage) {
     view.yaw += wrap(n.heading - view.yaw) * ease(lerp(n.speed < -0.1 ? 0.4 : 1.7, 3.6, fast), dt);
     if (sp > 0.4 && view.idle > 0.9) { view.turn *= Math.exp(-dt * 1.8); view.tip *= Math.exp(-dt * 1.8); }        // swings back behind him once he sets off
     view.dist += (lerp(2.5, 3.15, fast) - view.dist) * ease(1.5, dt); view.fov += (lerp(40, 50, fast) - view.fov) * ease(1.5, dt);
-    view.y += (n.ground - view.y) * ease(lerp(6, 10, fast), dt); view.lift += (n.high - view.lift) * ease(7, dt); view.deep += (him.deep - view.deep) * ease(1.2, dt); view.wide += ((kind?.wide ?? 0) - view.wide) * ease(1, dt); view.up += ((kind?.up ?? 0) * (play?.sky ?? 1) - view.up) * ease(1.5, dt);      // `up` tips the lens towards the sky
+    view.y += (n.ground - view.y) * ease(lerp(6, 10, fast), dt); view.lift += (n.high - view.lift) * ease(7, dt); view.deep += (him.deep - view.deep) * ease(1.2, dt); view.wide += ((kind?.wide ?? 0) - view.wide) * ease(1, dt); view.up += ((kind?.up ?? 0) * (play?.sky ?? 1) - view.up) * ease(1.5, dt); view.peek += ((play?.peek ?? 0) - view.peek) * ease(5, dt);      // `peek` lifts the lens to look over the grass, and `up` tips the lens towards the sky
   }
 
   // ---- drawing -------------------------------------------------------------------------
@@ -138,7 +138,7 @@ export function createGame(stage) {
     if (centreOn(him.x, him.z)) press.off();                                      // the drawing origin has hopped after him; nothing seen should change
     parting.show();
     const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), ox = origin.x, oz = origin.z, mid = -0.08, cx = n.x + Math.sin(n.heading) * mid, cz = n.z + Math.cos(n.heading) * mid;
-    const yaw = view.yaw + view.turn, tip = 0.245 + view.tip + 0.26 * view.deep + 0.05 * view.wide - 0.10 * view.up, narrow = clamp((1.15 - camera.aspect) / 0.65, 0, 1), d = (view.dist + 0.45 * view.deep + 0.7 * view.wide) * (1 + 0.12 * narrow); // over tall grass it looks down on him from higher and farther back
+    const yaw = view.yaw + view.turn, tip = 0.245 + view.tip + 0.26 * view.deep + 0.05 * view.wide - 0.10 * view.up + 0.20 * view.peek, narrow = clamp((1.15 - camera.aspect) / 0.65, 0, 1), d = (view.dist + 0.45 * view.deep + 0.7 * view.wide + 1.5 * view.peek) * (1 + 0.12 * narrow); // over tall grass it looks down on him from higher and farther back
     at.set(cx, view.y + 0.46 + view.lift * 0.55, cz); eye.set(at.x - Math.sin(yaw) * Math.cos(tip) * d, at.y + Math.sin(tip) * d, at.z - Math.cos(yaw) * Math.cos(tip) * d);
     if (pass && !pass.out) eye.copy(pass.eye);                                    // left standing at the way in
     eye.y = Math.max(eye.y, height(eye.x, eye.z) + 0.34 + (TALL - 0.05) * deep(eye.x, eye.z));
