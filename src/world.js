@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { COMMON, SUN_DIR, material } from './shared.js';
 import { ribbonBatch, dataTexture } from './batch.js';
 import { fieldMaterial, FIELD_GLSL, GROUND_VERT, GROUND_FRAG, GRASS_VERT, SEED_FRAG, DAISY_VERT, PLAIN, daisy, pollen } from './field.js';
-import { TERRAIN, CUT, HUE_TILE, TALL, height, origin, centreOn, hash, woods, deep } from './terrain.js';
+import { TERRAIN, CUT, HUE_TILE, TALL, height, origin, centreOn, hash, woods, deep, beyond } from './terrain.js';
 import { PARTING } from './parting.js';
 import { nearest, within, OPEN } from './hollow.js';
 import { FOLD, WAY as FOLD_WAY } from './herd.js';
@@ -151,9 +151,9 @@ function growTree({ H, W, low, shrub }) {
   return LEVELS.map((L, i) => [pack(leaf(L)), pack([() => wood(9, count), () => wood(6, shrub ? 3 : 7), () => wood(4, 0)][i]())]);
 }
 
-// Nothing grows on the sheepfold, the show ring or the field where discs are thrown, or on the hollow logs and the ways in.
+// No tree or bush grows on the paths and clearings where he sets out, the sheepfold, the show ring or the field where discs are thrown, or on the hollow logs and the ways in.
 const besideLog = (h, x, z) => { const { along, across } = within(h, x, z); return Math.abs(along) < 13 && Math.abs(across) < 5.5; };
-const clearHere = (x, z) => Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && Math.hypot(x - RING.x, z - RING.z) > RING.r + 3 && !besideLog(FOLD_WAY, x, z) && !besideLog(RING_WAY, x, z) && !besideLog(KITE_WAY, x, z) && Math.hypot(x - CUT.x, z - CUT.z) > CUT.r - 2 && !besideLog(THROW_WAY, x, z) && !besideLog(BRAMBLE_WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
+const clearHere = (x, z) => beyond(x, z) > 1.5 && Math.hypot(x - FOLD.x, z - FOLD.z) > 12 && Math.hypot(x - RING.x, z - RING.z) > RING.r + 3 && !besideLog(FOLD_WAY, x, z) && !besideLog(RING_WAY, x, z) && !besideLog(KITE_WAY, x, z) && Math.hypot(x - CUT.x, z - CUT.z) > CUT.r - 2 && !besideLog(THROW_WAY, x, z) && !besideLog(BRAMBLE_WAY, x, z) && !nearest(x, z).some(({ h }) => besideLog(h, x, z));
 const CHUNK = 72, SPACE = 8;    // trees are looked up in squares of CHUNK metres, at most one tree every SPACE metres
 class Trees {
   constructor(renderer) {

@@ -1,8 +1,8 @@
 // Hollow logs, big enough to run through. Trotting into one in the meadow takes him to a game: the sheepfold (herd.js), the show ring (ring.js), the runaway kite (chase.js), the long throw (throw.js) or Lost Bramble (search.js), and back again.
 // This says where they lie, what their walls stop and what light gets in. log.js draws them. They are a function of place, like everything here,
-// and lie all over the meadow, so there is always one within a few hundred metres.
+// and lie all over the meadow, so there is always one within a few hundred metres. Where he sets out, there is one for each game in a circle around him.
 import { SUN_DIR } from './shared.js';
-import { height, deep, slope, woods, hash } from './terrain.js';
+import { ROUND, height, deep, slope, woods, hash } from './terrain.js';
 
 const { sin, cos, hypot, abs, max, min, sqrt, exp, sign, PI } = Math, clamp = (x, a, b) => min(b, max(a, x)), ramp = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 // Metres: half its length, the radius of the hole and of the outside, and how high its middle is. The rest of it is sunk in the ground.
@@ -20,23 +20,24 @@ export const within = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return { 
 export const spot = (h, along, across = 0) => ({ x: h.x + h.s * along + h.c * across, z: h.z + h.c * along - h.s * across });
 
 // ---- where they lie -----------------------------------------------------------------
-export const OPEN = { x: 9, z: 12, heading: 3.25 };                       // where the game opens: facing down the longest view, the sun over his shoulder
-// One in every square of CELL metres, on gentle open ground. The first is placed by hand, in sight of where he starts.
-// Neighbouring squares lead to different games, and the first always to the sheep.
-const CELL = 300, LEADS = ['herd', 'ring', 'kite', 'throw', 'bramble'], HOME = lay(9.1, -14, 3.27, LEADS[0]), cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
+export const OPEN = { x: ROUND.x, z: ROUND.z, heading: ROUND.turn };            // where the game opens: facing down the first path and the longest view, the sun over his shoulder
+// Around him as he sets out, one for each game, evenly spaced and end on to him (ROUND in terrain.js, whose `n` must be the number of games).
+// Past FAR metres from there, one in every square of CELL metres, on gentle open ground. Neighbouring squares lead to different games.
+const CELL = 300, FAR = 300, LEADS = ['herd', 'ring', 'kite', 'throw', 'bramble'], cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
+const CIRCLE = LEADS.map((game, i) => { const a = ROUND.turn + i * PI * 2 / ROUND.n; return lay(OPEN.x + sin(a) * ROUND.r, OPEN.z + cos(a) * ROUND.r, a, game); });
 function fits(x, z, heading) {
   for (const r of [0, 4, 9]) for (let k = 0; k < (r ? 8 : 1); k++) { const X = x + sin(k * PI / 4) * r, Z = z + cos(k * PI / 4) * r; if (deep(X, Z) > 0.01 || woods(X, Z) > 0.02) return false; }
   const g = slope(x, z, 3); return abs(g.x * cos(heading) - g.z * sin(heading)) < 0.05 && abs(g.x * sin(heading) + g.z * cos(heading)) < 0.12;
 }
-const leads = (i, j) => { const n = LEADS.length, k = i - cellOf(HOME.x) + 2 * (j - cellOf(HOME.z)); return LEADS[((k % n) + n) % n]; };
+const leads = (i, j) => { const n = LEADS.length, k = i + 2 * j; return LEADS[((k % n) + n) % n]; };
 function inCell(i, j) {
-  const key = `${i},${j}`; if (cells.has(key)) return cells.get(key); let found = i === cellOf(HOME.x) && j === cellOf(HOME.z) ? HOME : null;
-  for (let k = 0; k < 90 && !found; k++) { const x = (i + 0.14 + 0.72 * hash(i, j, 40 + k * 3)) * CELL, z = (j + 0.14 + 0.72 * hash(i, j, 41 + k * 3)) * CELL, a = hash(i, j, 42 + k * 3) * PI * 2; if (hypot(x - HOME.x, z - HOME.z) > 170 && fits(x, z, a)) found = lay(x, z, a, leads(i, j)); }
+  const key = `${i},${j}`; if (cells.has(key)) return cells.get(key); let found = null;
+  for (let k = 0; k < 90 && !found; k++) { const x = (i + 0.14 + 0.72 * hash(i, j, 40 + k * 3)) * CELL, z = (j + 0.14 + 0.72 * hash(i, j, 41 + k * 3)) * CELL, a = hash(i, j, 42 + k * 3) * PI * 2; if (hypot(x - OPEN.x, z - OPEN.z) > FAR && fits(x, z, a)) found = lay(x, z, a, leads(i, j)); }
   if (cells.size > 900) cells.clear(); cells.set(key, found); return found;
 }
 // The nearest few to a place, nearest first, each with how far off it is. Given a game, only those that lead to it.
 export function nearest(x, z, n = 1, game = null) {
-  const out = [], i = cellOf(x), j = cellOf(z);
+  const out = CIRCLE.filter((h) => !game || h.game === game).map((h) => ({ h, d: hypot(h.x - x, h.z - z) })), i = cellOf(x), j = cellOf(z);
   for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const h = inCell(a, b); if (h && (!game || h.game === game)) out.push({ h, d: hypot(h.x - x, h.z - z) }); }
   return out.sort((p, q) => p.d - q.d).slice(0, n);
 }

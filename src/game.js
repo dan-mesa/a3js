@@ -10,7 +10,7 @@ import { Parting } from './parting.js';
 import { createTouch } from './touch.js';
 import { GAMES } from './games.js';
 import { LOG, OPEN, nearest, within, spot, walls, light } from './hollow.js';
-import { createLogs } from './log.js';
+import { createLogs, SHOWN } from './log.js';
 import { rosette } from './prizes.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -26,10 +26,12 @@ const LIGHTER = [
 ], AIM_MS = 11;   // of the 16.7 a frame may take; running in tall grass needs the rest
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump' };
 
+// The logs to draw from a place, nearest first: the nearest two, and any whose kite is near enough to choose between. The circle he sets out from is 100 metres across.
+const INSIGHT = 130, logsBy = (x, z) => nearest(x, z, SHOWN).filter((n, i) => i < 2 || n.d < INSIGHT).map((n) => n.h);
 const HANDHELD = '(hover: none) and (pointer: coarse)';
 export function createGame(stage) {
   const { camera, renderer } = stage, world = createWorld(renderer), trees = (x, z, r) => world.trees.block(x, z, r); world.group.visible = false; stage.scene.add(world.group);
-  let lying = nearest(OPEN.x, OPEN.z, 2).map((n) => n.h), came = { h: lying[0], to: 1 }, pass = null, armed = true, call = 3, logs = null;      // the hollow logs near him, the one he last went in by, and what is happening if he is in one
+  let lying = logsBy(OPEN.x, OPEN.z), came = { h: lying[0], to: 1 }, pass = null, armed = true, call = 3, logs = null;      // the hollow logs near him, the one he last went in by, and what is happening if he is in one
   let play = null, scene = null, kind = null; const made = {};                    // the game he is at, if any (games.js): its rules, how it is drawn, and its entry in GAMES
   const block = (x, z, r) => { if (play) return play.block(x, z, r, true); let out = trees(x, z, r); for (const h of lying) { const w = walls(h, x, z, r); if (w && (!out || w.gap > out.gap)) out = w; } return out; };
   const him = new Runner({ ground: height, slope, block, deep }), press = new Press(renderer), parting = new Parting(renderer);
@@ -64,13 +66,14 @@ export function createGame(stage) {
   }
   // A game starts and ends while the page is black. Afterwards he comes back out of the log he went in by, the way he came. Each is built the first time he goes to it.
   game.begin = (name) => {
+    if (came.h.game !== name) came = { h: nearest(OPEN.x, OPEN.z, 1, name)[0].h, to: 1 };      // opened by its address: he leaves by the log he would have come by
     clear(); kind = GAMES[name]; if (!made[name]) { const rules = new kind.Rules({ block: trees }), drawn = kind.scenery(renderer, rules); world.group.add(drawn); made[name] = { rules, drawn }; }
     play = made[name].rules; scene = made[name].drawn; play.begin(); scene.hide(); scene.visible = true; game.glow = 0; emerge(play.way, 1);
   };
   game.end = () => { clear(); emerge(came.h, -came.to); game.started = true; };
   function clear() { play?.end(); scene?.hide(); play = scene = kind = null; }
   game.enter = () => {
-    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); } begin(); lying = nearest(him.x, him.z, 2).map((n) => n.h); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
+    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); } begin(); lying = logsBy(him.x, him.z); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
     stage.dog.far = 0.42; stage.post.blur = 0; stage.post.fade = 1; U.uFill.value.setRGB(0, 0, 0); if (matchMedia(HANDHELD).matches) lighten(game.level ?? 1); game.draw(0);
     parting.step(DT, him, 1); parting.off();                                       // so the GPU has it ready before he reaches tall grass
     if (game.level !== null && !game.timed) { game.timed = true; const ms = stage.timeFrame(() => game.draw(0)) / LIGHTER[game.level].cost, fits = LIGHTER.findIndex((l) => ms * l.cost < AIM_MS); lighten(fits < 0 ? LIGHTER.length - 1 : fits); game.draw(0); }
@@ -110,7 +113,7 @@ export function createGame(stage) {
   // ---- time -------------------------------------------------------------------------
   // Moves the world on by dt seconds. `input` replaces the keys, for testing.
   game.update = (dt, input) => {
-    him.events.length = 0; game.events = []; if (play) play.events.length = 0; late = Math.min(late + dt, 0.12); time += dt; lying = play ? around(play.logs) : pass ? [pass.h] : nearest(him.x, him.z, 2).map((n) => n.h);
+    him.events.length = 0; game.events = []; if (play) play.events.length = 0; late = Math.min(late + dt, 0.12); time += dt; lying = play ? around(play.logs) : pass ? [pass.h, ...logsBy(him.x, him.z).filter((h) => h !== pass.h)].slice(0, SHOWN) : logsBy(him.x, him.z);
     while (late >= DT - 1e-6) {
       let ask = input ?? asked(); mindLog(); game.asking = !pass && !!(ask.forward || ask.back || ask.turn || ask.jump); if (!game.started && game.asking) { game.started = true; if (play) play.running = true; game.onStart?.(); }
       if (pass) ask = led(); him.step({ ...ask, eye, most: Math.min(ask.limit ?? Infinity, play?.pace(him) ?? Infinity) }); play?.step(him); late -= DT; if (input) input = { ...input, jump: false };

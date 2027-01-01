@@ -8,12 +8,15 @@ import { award } from './prizes.js';
 
 const { sin, cos, hypot, min, max, PI } = Math, clamp = (x, a, b) => min(b, max(a, x));
 const $ = (id) => document.getElementById(id), number = (n) => n.toLocaleString('en');
-const WIDE = 130; // metres from the middle of the map to its edge, in the meadow
+const WIDE = 70;  // metres from the middle of the map to its edge, in the meadow
 const GOLD = '#ffc94d', NAMES = Object.keys(GAMES);
 
 export function createTally() {
   const map = $('map'), g = map.getContext('2d'), mark = $('mark'), pops = $('pops'), card = $('card'), at = new THREE.Vector3(), shown = {};
   const set = (id, text) => { if (shown[id] !== text) { shown[id] = text; $(id).textContent = text; } }; let on = null, finding = false, cardAt = 0, bump = 0, rested = false, off = 0;
+
+  // Each game's picture, for the map: all the logs may be as near as each other, so a dot would not say which is which.
+  const pictures = Object.fromEntries(NAMES.map((n) => { const i = new Image(); i.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="${GOLD}" color="${GOLD}">${GAMES[n].icon}</svg>`)}`; return [n, i]; }));
 
   // A place in the world, in pixels on the page. z is 1 or more behind the lens.
   const project = (x, y, z, camera) => { at.set(x - origin.x, y, z - origin.z).project(camera); return { x: (at.x * 0.5 + 0.5) * innerWidth, y: (0.5 - at.y * 0.5) * innerHeight, behind: at.z > 1 }; };
@@ -26,12 +29,12 @@ export function createTally() {
   // Drawn with the way the camera looks at the top, and him in the middle.
   function drawMap(rules, him, yaw, logs) {
     const size = map.clientWidth, dpr = min(devicePixelRatio, 2), S = Math.round(size * dpr); if (!S) return; if (map.width !== S) map.width = map.height = S; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size, size);
-    const R = size / 2, k = (R - 7) / (finding ? WIDE : on.board.reach), place = (x, z, loose) => { const dx = x - him.x, dz = z - him.z, a = -dx * cos(yaw) + dz * sin(yaw), b = dx * sin(yaw) + dz * cos(yaw), d = hypot(a, b) * k, far = d > R - 7 && !loose ? (R - 7) / d : 1; return [R + a * k * far, R - b * k * far, far < 1]; };
+    const R = size / 2, rim = finding ? 9 : 7, k = (R - rim) / (finding ? WIDE : on.board.reach), place = (x, z, loose) => { const dx = x - him.x, dz = z - him.z, a = -dx * cos(yaw) + dz * sin(yaw), b = dx * sin(yaw) + dz * cos(yaw), d = hypot(a, b) * k, far = d > R - rim && !loose ? (R - rim) / d : 1; return [R + a * k * far, R - b * k * far, far < 1]; };
     const dot = (x, y, r, fill, edge) => { g.beginPath(); g.arc(x, y, r, 0, PI * 2); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = 1.4; g.stroke(); } };
-    g.strokeStyle = 'rgb(255 255 255 / 0.14)'; g.lineWidth = 1; for (const r of finding ? [50, 100] : [20, 40]) { g.beginPath(); g.arc(R, R, r * k, 0, PI * 2); g.stroke(); }
+    g.strokeStyle = 'rgb(255 255 255 / 0.14)'; g.lineWidth = 1; for (const r of finding ? [25, 50] : [20, 40]) { g.beginPath(); g.arc(R, R, r * k, 0, PI * 2); g.stroke(); }
     // The way in, or out: the end of a log.
-    const hole = (h, r) => { const [x, y, away] = place(h.x, h.z); dot(x, y, r, '#1d140c', away || finding ? GOLD : 'rgb(255 253 244 / 0.8)'); };
-    if (finding) { logs.slice().reverse().forEach((h, i, a) => { g.globalAlpha = i === a.length - 1 ? 1 : 0.55; hole(h, i === a.length - 1 ? 5 : 3.5); }); g.globalAlpha = 1; } else on.board.draw(rules, { g, R, k, place, dot, hole, him });
+    const hole = (h, r) => { const [x, y, away] = place(h.x, h.z); dot(x, y, r, '#1d140c', away ? GOLD : 'rgb(255 253 244 / 0.8)'); };
+    if (finding) { logs.slice().reverse().forEach((h, i, a) => { const first = i === a.length - 1, r = first ? 8 : 7, p = pictures[h.game], [x, y] = place(h.x, h.z); g.globalAlpha = first ? 1 : 0.8; dot(x, y, r, '#1d140c', first ? GOLD : null); if (p.complete && p.naturalWidth) g.drawImage(p, x - r * 0.72, y - r * 0.72, r * 1.44, r * 1.44); }); g.globalAlpha = 1; } else on.board.draw(rules, { g, R, k, place, dot, hole, him });
     const a = yaw - him.heading; g.save(); g.translate(R, R); g.rotate(a); g.beginPath(); g.moveTo(0, -7); g.lineTo(4.6, 5); g.lineTo(0, 2.6); g.lineTo(-4.6, 5); g.closePath(); g.fillStyle = GOLD; g.strokeStyle = 'rgb(22 26 14 / 0.7)'; g.lineWidth = 1; g.fill(); g.stroke(); g.restore();
   }
   // Sits over where he should go when that is in view, and otherwise waits at the edge of the page on the side to turn to. When the round is over it shows the way out.
@@ -57,7 +60,7 @@ export function createTally() {
     // Once a frame, after the picture is drawn.
     update({ play, him, view, events, asking }, camera, dt) {
       if (finding) {                                                             // the nearest log for each game, nearest first
-        const all = NAMES.map((n) => ({ n, ...nearest(him.x, him.z, 1, n)[0] })).filter((l) => l.h).sort((p, q) => p.d - q.d);
+        const all = NAMES.map((n) => ({ n, ...nearest(him.x, him.z, 1, n)[0] })).filter((l) => l.h).sort((p, q) => Math.round(p.d) - Math.round(q.d));   // in whole metres, or the order would be down to chance where he sets out
         for (const n of NAMES) { const i = all.findIndex((l) => l.n === n), el = $(`to-${n}`).closest('[data-game]'); el.style.order = i; el.hidden = i < 0; }
         all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run in' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h));
       }

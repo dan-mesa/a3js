@@ -173,9 +173,10 @@ void main(){ vec3 N=normalize(vN), alb; float a=1.;
 
 // ---- drawn where they are wanted ------------------------------------------------------------------
 // `won` gives the rosette to hang on a game's signposts: 0 for none, then bronze, silver and gold.
+export const SHOWN = 8;   // the most that are drawn at once
 export function createLogs(phone = false, won = () => 0) {
   const group = new THREE.Group(), fine = buildLog({ round: 144, long: 76, leaves: 1 }), middle = buildLog({ round: 80, long: 32, leaves: 0.6 }), plain = buildLog({ round: 44, long: 16, leaves: 0.3 }), kite = buildKite();
-  const slots = [0, 1].map(() => {
+  const slots = Array.from({ length: SHOWN }, () => {
     const u = { uAt: { value: V() }, uLie: { value: V() }, uSunIn: { value: V() }, uKite: { value: V() }, uTie: { value: V() }, uSize: { value: 1 }, uMark: { value: 0 }, uBare: { value: 0 }, uRose: { value: 0 } };
     const log = new THREE.Mesh(plain, endless({ side: THREE.DoubleSide, uniforms: u, vertexShader: LOG_VERT, fragmentShader: LOG_FRAG })), fly = new THREE.Mesh(kite, endless({ side: THREE.DoubleSide, uniforms: u, vertexShader: KITE_VERT, fragmentShader: KITE_FRAG }));
     log.renderOrder = 1; fly.renderOrder = 7; fly.frustumCulled = false; group.add(log, fly); return { u, log, fly, at: null };
