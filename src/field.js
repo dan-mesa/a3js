@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U, COMMON, material } from './shared.js';
 import { ribbonBatch, dataTexture, BATCH_GLSL } from './batch.js';
-import { TERRAIN_GLSL, HUE_TILE, TALL } from './terrain.js';
+import { TERRAIN_GLSL, HUE_TILE, TALL, VIEW } from './terrain.js';
 import { PARTING_GLSL } from './parting.js';
 import { LOG_GLSL } from './hollow.js';
 
@@ -57,13 +57,22 @@ vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${HUE_TILE}.); c=vec4(c.rgb*c.rg
   if(uRing.z>0.){ float r=distance(p,uRing.xy)-uRing.z; c.rgb=mix(c.rgb, vec3(.80,.78,.70)*(1.+uRing.w*vec3(1.5,1.1,.3)), smoothstep(.15,.08,abs(r))*.85); c.rgb*=1.+uRing.w*vec3(1.1,.85,.2)*smoothstep(.1,-.1,r); }
   return c; }
 ${LOG_GLSL}
+#define VIEW ${VIEW.toFixed(3)}
 // Sun and sky left after the flock and the fold (sheep.js), and the hollow log; 1 where nothing stands in the way.
 vec2 openTo(vec2 p){ vec2 o=uLogSun.w>.5?logLight(vec3(inLog(p),0.),uLogSun.xyz):vec2(1.); if(uCastAt.z<=0.) return o; vec2 u=(p-uCastAt.xy)*uCastAt.z+.5, e=abs(u-.5); float k=smoothstep(.5,.46,max(e.x,e.y)); return k<=0.?o:o*(1.-texture2D(uCast,u).rg*k); }
 // Gold light in the grass that shows him the way at the show ring (hurdles.js). An arrow starts just ahead of him and bends towards what is next: uLead is where he is and which way he
 // faces, uBend how far it turns, how long it is, how far ahead it starts and how bright it is. And a line winds between the weaving poles: uWind is where they start and which way they go,
 // uWinds how long the row is, how far apart they are, which side to start on, and how far along he is; uWound how bright it is.
 uniform vec4 uLead, uBend, uWind, uWinds; uniform float uWound;
-vec3 guided(vec3 c, vec2 p){
+// What the geese can see (geese.js): pale light on the grass, orange when one is curious and red when it is after him. uWatch is where each is, which way it looks and how far
+// (0 for none), uWary how curious it is and how bright the light; uFar how far it can see in each of 16 directions across its view before tall grass stops it. uWatching is how many there are.
+#define GEESE 6
+uniform vec4 uWatch[GEESE], uFar[GEESE*4]; uniform vec2 uWary[GEESE]; uniform int uWatching;
+vec3 watched(vec3 c, vec2 p){ for(int i=0;i<uWatching;i++){ vec4 w=uWatch[i]; vec2 d=p-w.xy; float l=length(d); if(w.w<=0.||l>w.w||l<.25) continue;
+    float a=atan(d.x,d.y)-w.z; a-=6.283185*floor(a/6.283185+.5); float u=(a/VIEW+1.)*8.; if(u<=0.||u>=16.) continue; int b=int(u); float far=min(w.w,uFar[i*4+b/4][b%4]); if(l>far) continue;
+    vec3 tone=mix(vec3(.95,.95,.80),vec3(2.1,.72,.08),smoothstep(.1,.45,uWary[i].x)); tone=mix(tone,vec3(2.2,.12,.05),smoothstep(.8,1.,uWary[i].x));
+    float side=min(u,16.-u)*VIEW/8.*l, edge=max(smoothstep(.13,.04,side),smoothstep(.20,.05,w.w-l)); c=mix(c,tone,(edge*.50+.16+.10*(1.-l/w.w))*uWary[i].y); } return c; }
+vec3 guided(vec3 c, vec2 p){ if(uWatching>0) c=watched(c,p);
   float k=0., halo=0.;
   if(uBend.w>0.){ vec2 d=p-uLead.xy; if(dot(d,d)<75.){ vec2 q=vec2(d.x*uLead.w-d.y*uLead.z, d.x*uLead.z+d.y*uLead.w-uBend.z); float turn=abs(uBend.x)<.02?.02:uBend.x, neck=uBend.y-2.2, r=neck/abs(turn); q.x*=sign(turn); // the shaft curves, the head is straight, and wider as it turns side on
     float s=atan(q.y,r-q.x)*r, off=abs(r-length(vec2(r-q.x,q.y))), T=neck/r; vec2 f=vec2(sin(T),cos(T)), h=q-r*vec2(1.-f.y,f.x); float ahead=dot(h,f), in_=max(min(.17-off,min(s,neck+.1-s)),min((.9+.55*min(T,1.))*(1.-ahead/2.2)-abs(h.x*f.y-h.y*f.x),ahead)*.9); if(ahead>0.) s=neck+ahead;
@@ -183,6 +192,7 @@ void main(){
   float h=uH*(.5+.75*aR.x)*(.6+.8*tuft);
 #ifdef ENDLESS
   h*=grow;
+  if(underRug(xz)){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
   { float bare=worn(xz); h*=1.-bare*(.72+.28*step(.35,bare+aR.w*.5)); if(h<.004){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; } }
   // Where the grass is deep, first a few blades grow long, then most; the rest fill in underneath.
   float K=deep(xz), up=0., W=uW; vec2 give=vec2(0.);
@@ -317,7 +327,7 @@ export const DAISY_VERT = /* glsl */ `
 #endif
     void main(){ vec2 xz=aB.xy; float base=aY, grow=1.; 
 #ifdef ENDLESS
-      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY)*step(worn(xz),.15);
+      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY)*step(worn(xz),.15)*(underRug(xz)?0.:1.);
       if(grow<=0.){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
       base=height(xz);
 #endif

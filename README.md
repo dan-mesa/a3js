@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch and a lost toy to sniff out at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
 
 ```bash
 npm install
@@ -86,8 +86,8 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
 
 ### The hollow logs
 
-Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite, the long throw or Lost Bramble. Running back through it returns him to
-the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite`, `?throw` and `?bramble` skip the walk.
+Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite, the long throw, Lost Bramble or the picnic. Running back through it returns him to
+the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite`, `?throw`, `?bramble` and `?picnic` skip the walk.
 
 He sets out from the middle of a circle of logs, one for each game, 50 metres away and evenly spaced. The circle is full of tall grass, and a mown path snakes through it to each.
 Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass in the corner shows each game's picture where its nearest log lies
@@ -170,6 +170,22 @@ so gathering a few first beats fetching them singly. Good barks and time to spar
 - `src/tally.js` is everything on the screen, for either game: compass, map, score, marker and the card at the end, which goes away if he sets off again.
 - `bark` in `src/runner.js` is how he looks when he barks. The bark, bleats, whistle and chimes are takes in `src/meadow.js` like any other; the chimes climb `LADDER` as the flock comes home.
 
+### The picnic
+
+Five good things to eat lie on a rug in the middle of a lawn, and five geese mind them. He creeps in, takes one in his teeth, carries it out to the tall grass round the lawn and eats it there. The sausages come last.
+Two geese are awake at first, and each thing eaten wakes another.
+
+Geese cannot see into tall grass or over it. What each one can see is lit on the grass, and the light turns gold as it makes up its mind. A goose with its head down sees nothing.
+If one stares he can freeze: unless it is very near, it loses interest. He creeps unless shift is held, or the stick is pushed to its rim; then he runs, and a ring shows how far off he can be heard.
+A jump in tall grass lifts the camera for a look round, but they can see him in the air. A goose that is sure comes after him until he reaches tall grass, and a peck sends what he is carrying back to the rug.
+
+Each thing is worth 200 and the sausages 400, times one more for each in a row without being chased, up to 5. Every second under 300 is worth 2.
+
+- `src/picnic.js` is the rules and what goes on in a goose's head. `CREEP`, `HEARD`, `SIGHT`, `CHASE`, `NEAR` and `AWAKE` set how hard it is, and `LADEN` how fast he runs with his mouth full. It draws nothing.
+- `src/geese.js` draws the geese, the rug and the food. The light comes from the same numbers the geese see by (`far`, one distance for each of `RAYS` directions), so it never lies.
+- The lawn and its clumps of tall grass are `LAWN` and `CLUMPS` in `src/terrain.js`. `deep` reads them, in JavaScript and in the shaders.
+- `low` in `src/runner.js` is how far he crouches.
+
 ## Checking
 
 - `node tools/shoot.mjs out.jpg "?film&t=12"` saves a frame from headless Chrome while the dev server is running; it can also build contact sheets and click through the page.
@@ -180,3 +196,4 @@ so gathering a few first beats fetching them singly. Good barks and time to spar
 - `node tools/chase-check.mjs 16 0.3` chases the kite 16 times with a simple player who leaps up to 0.3 seconds after the ring turns gold, and prints the same. Run it after changing anything in `src/chase.js`.
 - `node tools/throw-check.mjs 8 0.2` plays 8 rounds of the long throw with a simple player who leaps up to 0.2 seconds after the circle turns gold, and prints the same. Add `flat` for one who never leaps. Run it after changing anything in `src/throw.js`.
 - `node tools/search-check.mjs 12 0.25` looks for Bramble 12 times with a simple player who sees only what a person would and steers 0.25 seconds late, and prints the same. Run it after changing anything in `src/search.js`.
+- `node tools/picnic-check.mjs 8 0.25` steals the picnic 8 times with a simple player who keeps out of the light and freezes when stared at, and prints the same. Add `rush` for one who runs straight in: he should never do better than Bronze. Run it after changing anything in `src/picnic.js`.

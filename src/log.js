@@ -1,5 +1,5 @@
 // Draws the hollow logs of hollow.js: bark, moss, ivy and toadstools, a painted signpost at each end, and the kite that flies over each of
-// them, to be seen from far off. Signposts and kite show what the log leads to: a sheep, a hurdle, a kite or a ram. Everything is built from numbers when the game opens.
+// them, to be seen from far off. Signposts and kite show what the log leads to: a sheep, a hurdle, a kite, a disc, a ram or a string of sausages. Everything is built from numbers when the game opens.
 import * as THREE from 'three';
 import { COMMON, U } from './shared.js';
 import { FIELD_GLSL } from './field.js';
@@ -70,7 +70,7 @@ function buildLog({ round, long, leaves }) {
 }
 
 // Outlines for the boards and the kite: p from about -1 to 1. Returns how much is the light part (wool, a hurdle's bars, or cloth), then the dark (face and legs, its uprights, or a kite's sticks and tail).
-const MARKS = { herd: 0, ring: 1, kite: 2, throw: 3, bramble: 4 };
+const MARKS = { herd: 0, ring: 1, kite: 2, throw: 3, bramble: 4, picnic: 5 };
 const MARK_GLSL = /* glsl */ `uniform float uMark;
 float oval(vec2 p, vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); }
 vec2 sheepMark(vec2 p, float e){
@@ -93,7 +93,11 @@ float curl(vec2 p){ p.x=abs(p.x)-.56; p.y-=.10; float a=atan(p.y,-p.x), r=length
 vec2 ramMark(vec2 p, float e){
   float horn=smoothstep(e,-e,curl(p)), face=min(oval(p-vec2(0.,-.26),vec2(.27,.50)),length(p-vec2(0.,.26))-(.30+.035*abs(sin(atan(p.y-.26,p.x)*4.)))), light=smoothstep(e,-e,face)*(1.-horn);
   vec2 q=vec2(abs(p.x),p.y); float eye=smoothstep(e,-e,min(length(q-vec2(.125,-.14))-.045,oval(q-vec2(.0,-.60),vec2(.10,.06)))); return vec2(light*(1.-eye),max(horn,eye*light)); }
-vec2 mark(vec2 p, float e, float fat){ return uMark>3.5?ramMark(p,e):uMark>2.5?discMark(p,e):uMark>1.5?kiteMark(p,e):uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
+vec2 sausageMark(vec2 p, float e){       // three on a string, slung between two ends
+  float d=9., s=9.; for(int i=0;i<3;i++){ float a=float(i-1)*.98; vec2 c=vec2(sin(a)*.72,.46-cos(a)*.82), t=vec2(cos(a),sin(a)), q=p-c; float l=clamp(dot(q,t),-.20,.20); d=min(d,length(q-t*l)-.215); }
+  for(int i=-1;i<2;i+=2){ float k=float(i); vec2 a=vec2(k*.80,.22), b=vec2(k*.86,.66), q=p-a, r=b-a; s=min(s,length(q-r*clamp(dot(q,r)/dot(r,r),0.,1.))-.045); vec2 o=p-vec2(k*.40,-.28); s=min(s,length(o)-.075); s=min(s,abs(length(p-b-vec2(0.,.07))-.075)-.035); }
+  float link=smoothstep(e,-e,d); return vec2(link*(1.-smoothstep(e,-e,s)),smoothstep(e,-e,s)); }
+vec2 mark(vec2 p, float e, float fat){ return uMark>4.5?sausageMark(p,e):uMark>3.5?ramMark(p,e):uMark>2.5?discMark(p,e):uMark>1.5?kiteMark(p,e):uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
 `;
 const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; uniform float uBare, uRose; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
 vec3 turned(vec3 v){ return vec3(uLie.y*v.x+uLie.x*v.z, v.y, uLie.y*v.z-uLie.x*v.x); }
@@ -159,7 +163,8 @@ void main(){ vK=aK; vQ=position; vec3 to=normalize(vec3(cameraPosition.x-uKite.x
 const KITE_FRAG = /* glsl */ `varying vec3 vP, vQ, vN; varying float vK; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
 void main(){ vec3 N=normalize(vN), alb; float a=1.;
   if(vK<.5){ float e=max(fwidth(vQ.x),fwidth(vQ.y)); vec2 m=mark(vQ.xy,e*.8+.004,.135); if(m.x+m.y<.5) discard;
-   if(uMark>3.5) alb=mix(vQ.y>.02?vec3(.10,.27,.50):vec3(.93,.82,.62),vQ.y<-.02&&abs(vQ.x)<.3?vec3(.10,.07,.08):vec3(.95,.52,.05),m.y);      // Bramble: blue curls, an oatmeal face and mustard horns
+   if(uMark>4.5) alb=mix(mix(vec3(.80,.10,.045),vec3(.95,.46,.16),smoothstep(.05,.0,abs(fract(vQ.x*2.2+vQ.y*3.+.2)-.5)-.10)),vec3(.95,.86,.66),m.y);      // sausages
+   else if(uMark>3.5) alb=mix(vQ.y>.02?vec3(.10,.27,.50):vec3(.93,.82,.62),vQ.y<-.02&&abs(vQ.x)<.3?vec3(.10,.07,.08):vec3(.95,.52,.05),m.y);      // Bramble: blue curls, an oatmeal face and mustard horns
    else if(uMark>2.5){ vec2 q=mat2(.95,.31,-.31,.95)*(vQ.xy-vec2(.12,.06)); alb=mix(vec3(.95,.56,.07),vec3(.80,.060,.035),step(1.,length((q-vec2(0.,.02))/vec2(.50,.22)))); alb=mix(alb,vec3(.10,.20,.36),m.y); }
    else if(uMark>1.5){ vec2 q=mat2(.94,.34,-.34,.94)*(vQ.xy-vec2(-.06,.16)); alb=(q.x>0.)==(q.y>.18)?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
    else if(uMark>.5){ alb=mod(floor(vQ.x*3.1+.5)+floor((vQ.y+.98)*2.5),2.)<.5?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
