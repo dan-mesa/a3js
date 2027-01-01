@@ -25,7 +25,7 @@ svg { fill: currentColor; display: block; }
 .hint { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 13px 20px; border-radius: 22px; text-align: center; line-height: 1.75;
   color: #fff; background: rgb(22 26 14 / 0.58); backdrop-filter: blur(14px); transition: opacity 0.8s, visibility 0.8s; pointer-events: none; }
 .hint.gone { opacity: 0; visibility: hidden; }
-.herding #hint { display: none; }
+.gaming #hint { display: none; }
 .hint p { margin: 0; text-wrap: balance; }
 #brief { max-width: min(600px, calc(100vw - 32px)); line-height: 1.5; }
 .hint kbd { display: inline-block; min-width: 12px; padding: 3px 6px; margin-right: 3px; border-radius: 5px; font: inherit; font-size: 13px; line-height: 1.1; background: rgb(255 255 255 / 0.2); }
@@ -51,18 +51,20 @@ svg { fill: currentColor; display: block; }
 .hush { right: calc(68px + env(safe-area-inset-right)); }
 .playing, .playing canvas { touch-action: none; overscroll-behavior: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 
-/* The map in the corner (tally.js). While he wanders it points to the nearest hollow log; at the sheepfold it shows the flock, with the score beside it. */
+/* The map in the corner (tally.js). While he wanders it points to the nearest hollow logs; at a game it shows what matters there, with the score beside it. */
 .tally { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); display: flex; align-items: center; gap: 13px; color: #fff; text-shadow: 0 1px 5px rgb(22 26 14 / 0.75); pointer-events: none; }
 .map { width: 118px; height: 118px; border-radius: 50%; background: rgb(22 26 14 / 0.46); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.30); }
 .tally, .mark > div { transition: opacity 0.35s; }
 .busy :is(.tally, .mark > div) { opacity: 0; }
 .finding .map { width: 78px; height: 78px; }
 .finding .points, .tally:not(.finding) .find { display: none; }
-.tally .find { display: flex; align-items: center; gap: 9px; margin: 0; }
-.find > svg { width: 27px; height: 27px; filter: drop-shadow(0 1px 3px rgb(22 26 14 / 0.6)); }
+.tally .find { display: flex; flex-direction: column; gap: 9px; margin: 0; }
+.find > span { display: flex; align-items: center; gap: 9px; transition: opacity 0.3s; }
+.find > span:not([style*="order: 0"]) { opacity: 0.72; }
+.find svg { width: 27px; height: 27px; filter: drop-shadow(0 1px 3px rgb(22 26 14 / 0.6)); }
 .find b, .find span span { display: block; }
-.find b { font-size: 16px; font-weight: 700; }
-.find span span { margin-top: 5px; font-size: 14px; font-variant-numeric: tabular-nums; opacity: 0.9; }
+.find b { font-size: 15px; font-weight: 700; }
+.find span span span { margin-top: 3px; font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.9; }
 .tally output { display: block; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; transform-origin: left center; }
 .tally p { margin: 7px 0 0; font-weight: 600; white-space: nowrap; }
 .tally time { margin-left: 10px; font-variant-numeric: tabular-nums; opacity: 0.85; }
@@ -70,6 +72,7 @@ svg { fill: currentColor; display: block; }
 @keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.28); color: #ffd873; } 100% { transform: scale(1); } }
 .chain { opacity: 0; transition: opacity 0.25s; color: #ffd873; font-size: 14px; }
 .chain.on { opacity: 1; }
+.chain.lasting > i { display: none; }
 .chain > i { display: block; width: 92px; height: 4px; margin-top: 6px; border-radius: 2px; overflow: hidden; background: rgb(22 26 14 / 0.45); }
 .chain > i > i { display: block; height: 100%; border-radius: 2px; background: #ffc94d; transform-origin: left; }
 /* The name of the place, as he comes out into it. */
@@ -77,6 +80,10 @@ svg { fill: currentColor; display: block; }
 .place.on { animation: place 4.2s both; }
 /* What to do comes after it. */
 #brief:not(.gone) { animation: after 3.9s; }
+/* Unless the clock starts soon: then it is there at once, and the name is gone sooner, out of its way. */
+.prompt #brief:not(.gone) { animation: none; }
+.prompt .place.on { animation-duration: 2.4s; }
+.prompt.touch .place { top: 52%; }
 @keyframes after { 0%, 84% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes place { 0% { opacity: 0; transform: translateY(10px); } 18%, 68% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .mark.exit svg:first-child { display: none; }
@@ -90,6 +97,8 @@ svg { fill: currentColor; display: block; }
 .mark.lined > div { color: #20300f; background: #ffc94d; }
 .pops b { position: fixed; transform: translate(-50%, -50%); font-size: 17px; font-weight: 700; color: #fff; white-space: nowrap; text-shadow: 0 1px 6px rgb(22 26 14 / 0.9), 0 0 2px rgb(22 26 14 / 0.8); pointer-events: none; animation: pop 1.25s ease-out forwards; }
 .pops .big { font-size: 25px; color: #ffd873; animation-duration: 2s; }
+.pops .bad { font-size: 20px; color: #ffb39c; animation-duration: 2s; }
+.pops .slow { animation-duration: 3.2s; }
 @keyframes pop { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); } 14% { opacity: 1; transform: translate(-50%, -60%) scale(1.1); } 24% { transform: translate(-50%, -70%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -240%) scale(1); } }
 .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 22px 26px 20px; border-radius: 26px; text-align: center; color: #20300f; background: rgb(255 253 244 / 0.95); box-shadow: 0 14px 50px rgb(24 48 6 / 0.42); animation: rise 0.55s cubic-bezier(0.2, 1.3, 0.4, 1); }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, -42%) scale(0.94); } }
@@ -129,6 +138,6 @@ svg { fill: currentColor; display: block; }
 .track:hover .tip, .track.drag .tip { opacity: 1; }
 .if-paused, .if-muted, .paused .if-playing, .muted .if-sound { display: none; }
 .paused .if-paused, .muted .if-muted { display: inline; }
-@media (max-width: 520px) { .bar time { display: none; } .map { width: 92px; height: 92px; } .tally { gap: 11px; } .finding .map { width: 66px; height: 66px; } .place { top: 21%; } .tally output { font-size: 27px; } .herding.touch #brief { top: calc(158px + env(safe-area-inset-top)); } }
+@media (max-width: 520px) { .bar time { display: none; } .map { width: 92px; height: 92px; } .tally { gap: 11px; } .finding .map { width: 66px; height: 66px; } .place { top: 21%; } .tally output { font-size: 27px; } .gaming.touch #brief { top: calc(158px + env(safe-area-inset-top)); } }
 @media (max-height: 480px) { .menu { flex-direction: row; } .map { width: 92px; height: 92px; } .finding .map { width: 66px; height: 66px; } .place { top: 24%; } .card:not([hidden]) { width: min(600px, calc(100vw - 32px)); display: flex; align-items: center; gap: 26px; padding: 16px 24px; } .card > :last-child { flex: 1; } .card h2 { font-size: 21px; white-space: nowrap; } .card dl { margin: 0; gap: 5px 12px; } .choose { margin-top: 11px; }
   .playing.touch :is(#hint, #brief) { top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: min(420px, calc(100vw - 350px)); } }
