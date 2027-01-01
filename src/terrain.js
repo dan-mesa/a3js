@@ -53,8 +53,8 @@ export function deep(x, z) {
   return Math.max(round, THREE.MathUtils.smoothstep(0.60 * w(9, 1.5 * b) + 0.36 * w(11, 1.2 * b) + 0.13 * w(12) + 0.10 * w(13) + thick, 0.10, 0.88)) * Math.min(1, far / 1.5) * Math.min(1, cut / 1.5) * THREE.MathUtils.clamp(beyond(x, z) / 1.5, 0, 1) * gap;
 }
 
-const uWave = { value: WAVES.map(() => new THREE.Vector4()) }, uGustPhase = { value: new THREE.Vector2() }, uMown = { value: new THREE.Vector3(0, 0, MOWN.r) }, uCut = { value: new THREE.Vector3(0, 0, CUT.r) }, uGrown = { value: new THREE.Vector3(0, 0, GROWN.r) }, uNest = { value: new THREE.Vector3() }, uRound = { value: new THREE.Vector2() };
-export const TERRAIN = { uWave, uGustPhase, uMown, uCut, uGrown, uNest, uRound };
+const uWave = { value: WAVES.map(() => new THREE.Vector4()) }, uGustPhase = { value: new THREE.Vector2() }, uMown = { value: new THREE.Vector3(0, 0, MOWN.r) }, uCut = { value: new THREE.Vector3(0, 0, CUT.r) }, uGrown = { value: new THREE.Vector3(0, 0, GROWN.r) }, uNest = { value: new THREE.Vector3() }, uCircle = { value: new THREE.Vector2() };
+export const TERRAIN = { uWave, uGustPhase, uMown, uCut, uGrown, uNest, uCircle };
 // Call after moving NEST, so that the shaders know.
 export const settleNest = () => uNest.value.set(NEST.x - origin.x, NEST.z - origin.z, NEST.r);
 const turnsOf = (x) => x - TAU * Math.floor(x / TAU);
@@ -64,7 +64,7 @@ export function centreOn(x, z, reach = 300, force = false) {
   origin.x = Math.round(x / SHIFT) * SHIFT; origin.z = Math.round(z / SHIFT) * SHIFT;
   WAVES.forEach((w, i) => uWave.value[i].set(w.kx, w.kz, turnsOf(w.start + w.kx * origin.x + w.kz * origin.z), w.high));
   uMown.value.x = MOWN.x - origin.x; uMown.value.y = MOWN.z - origin.z; uGrown.value.x = GROWN.x - origin.x; uGrown.value.y = GROWN.z - origin.z; settleNest();
-  uRound.value.set(ROUND.x - origin.x, ROUND.z - origin.z); uCut.value.x = CUT.x - origin.x; uCut.value.y = CUT.z - origin.z;
+  uCircle.value.set(ROUND.x - origin.x, ROUND.z - origin.z); uCut.value.x = CUT.x - origin.x; uCut.value.y = CUT.z - origin.z;
   uGustPhase.value.set(turnsOf(origin.x * 1.7 + origin.z * 1.1), turnsOf(origin.x * 3.1 - origin.z * 2.3));
   return true;
 }
@@ -73,7 +73,7 @@ centreOn(0, 0, 0, true);
 export const TERRAIN_GLSL = /* glsl */ `
 #ifndef HILLS
 #define HILLS
-uniform vec4 uWave[${WAVES.length}]; uniform vec3 uMown, uCut, uGrown, uNest; uniform vec2 uRound;
+uniform vec4 uWave[${WAVES.length}]; uniform vec3 uMown, uCut, uGrown, uNest; uniform vec2 uCircle;
 float wave(int i, vec2 p, float bend){ return sin(dot(uWave[i].xy,p)+uWave[i].z+bend); }
 float height(vec2 p){ // the same hills as height() in terrain.js
   float a=wave(0,p,0.), b=wave(1,p,0.), bend=a*1.3-b*.9, h=a*uWave[0].w+b*uWave[1].w;
@@ -81,11 +81,11 @@ float height(vec2 p){ // the same hills as height() in terrain.js
   return h; }
 float wild(vec2 p){ return smoothstep(-.9,1.1,wave(7,p,1.7*wave(8,p,0.))); }      // 0 lush, 1 dry and golden
 float bloom(vec2 p){ float a=wave(8,p,2.1*wave(3,p,0.)); return .07+.93*smoothstep(-.35,.85,a); } // share of the daisies that grow here
-float beyond(vec2 p){ p-=uRound; float d=length(p); if(d>${(ROUND.r + ROUND.glade + 4).toFixed(1)}) return 9.;   // the same as beyond() and snake() in terrain.js
+float beyond(vec2 p){ p-=uCircle; float d=length(p); if(d>${(ROUND.r + ROUND.glade + 4).toFixed(1)}) return 9.;   // the same as beyond() and snake() in terrain.js
   float s=${(TAU / ROUND.n).toFixed(6)}, a=atan(p.x,p.y)-${ROUND.turn.toFixed(4)}, k=floor(a/s+.5); a-=s*k; vec2 q=d*vec2(cos(a),sin(a));
   float u=q.x*${(Math.PI / ROUND.r).toFixed(6)}, w=mod(k+.5,${ROUND.n.toFixed(1)})*2.4-.3, side=${ROUND.bend.toFixed(2)}*(sin(u*2.)*cos(w)+sin(u*3.)*sin(w))*smoothstep(3.,14.,q.x)*smoothstep(4.,12.,${ROUND.r.toFixed(1)}-q.x);
   return min(min(d-${ROUND.start.toFixed(1)},length(q-vec2(${ROUND.r.toFixed(1)},0.))-${ROUND.glade.toFixed(1)}),q.x<${ROUND.r.toFixed(1)}?abs(q.y-side)-${ROUND.path.toFixed(2)}:9.); }
-float deep(vec2 p){ float b=wave(10,p,0.); return clamp(beyond(p)/1.5,0.,1.)*clamp((distance(p,uMown.xy)-uMown.z)/1.5,0.,1.)*clamp((distance(p,uCut.xy)-uCut.z)/1.5,0.,1.)*max(smoothstep(0.,4.,${(ROUND.r + 1).toFixed(1)}+2.*wave(12,p,0.)+1.5*wave(13,p,0.)-distance(p,uRound)),smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)+clamp((uGrown.z-distance(p,uGrown.xy))/14.,0.,1.)))*(uNest.z>0.?smoothstep(uNest.z,uNest.z+.7,distance(p,uNest.xy)):1.); } // the same as deep() in terrain.js
+float deep(vec2 p){ float b=wave(10,p,0.); return clamp(beyond(p)/1.5,0.,1.)*clamp((distance(p,uMown.xy)-uMown.z)/1.5,0.,1.)*clamp((distance(p,uCut.xy)-uCut.z)/1.5,0.,1.)*max(smoothstep(0.,4.,${(ROUND.r + 1).toFixed(1)}+2.*wave(12,p,0.)+1.5*wave(13,p,0.)-distance(p,uCircle)),smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)+clamp((uGrown.z-distance(p,uGrown.xy))/14.,0.,1.)))*(uNest.z>0.?smoothstep(uNest.z,uNest.z+.7,distance(p,uNest.xy)):1.); } // the same as deep() in terrain.js
 #endif
 `;
 
