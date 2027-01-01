@@ -26,8 +26,8 @@ const LIGHTER = [
 ], AIM_MS = 11;   // of the 16.7 a frame may take; running in tall grass needs the rest
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump' };
 
-// The logs to draw from a place, nearest first: the nearest two, and any whose kite is near enough to choose between. The circle he sets out from is 200 metres across.
-const INSIGHT = 230, logsBy = (x, z) => nearest(x, z, SHOWN).filter((n, i) => i < 2 || n.d < INSIGHT).map((n) => n.h);
+// The logs to draw from a place, nearest first: the nearest two, and any whose kite is near enough to choose between. The circle he sets out from is 100 metres across.
+const INSIGHT = 130, logsBy = (x, z) => nearest(x, z, SHOWN).filter((n, i) => i < 2 || n.d < INSIGHT).map((n) => n.h);
 const HANDHELD = '(hover: none) and (pointer: coarse)';
 export function createGame(stage) {
   const { camera, renderer } = stage, world = createWorld(renderer), trees = (x, z, r) => world.trees.block(x, z, r); world.group.visible = false; stage.scene.add(world.group);

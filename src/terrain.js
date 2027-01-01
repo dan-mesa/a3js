@@ -33,20 +33,24 @@ export const CUT = { x: 5000, z: -2000, r: 54 };
 // Lost Bramble (search.js) is played where it grows thick, as far as `r` metres from here, and its toy lies in a small gap in it, which moves (r is 0 for none).
 export const GROWN = { x: -3000, z: -1375, r: 72 }, NEST = { x: 0, z: 0, r: 0 };
 // He sets out from the middle of a circle of `n` hollow logs (hollow.js), `r` metres away and evenly spaced. `turn` is the heading of the first, chosen so that
-// the ground is level across every one of them. Each lies in a clearing `glade` metres across its radius, at the end of a mown path that bends as it goes.
-export const ROUND = { x: 9, z: 12, r: 100, n: 5, turn: 2.936, glade: 11, start: 9, path: 1.8, bend: 2.5 };
-// How many metres a place is outside all of that; 0 or less is within it. The circle is folded so that every path is the same path.
+// the logs lie along their slopes and not across them. All of it is tall grass but for a clearing round him (`start`) and round each log (`glade`), and a path to each,
+// `path` metres from its middle to its edge, which snakes up to about `bend` metres to either side.
+export const ROUND = { x: 9, z: 12, r: 50, n: 5, turn: 3.25, glade: 8, start: 5.5, path: 1.7, bend: 1.9 };
+// How far to one side the middle of path `k` is, `along` metres out. No two snake alike, and each sets out and arrives straight.
+export const snake = (along, k) => { const u = along / ROUND.r * Math.PI, w = k * 2.4 + 0.9; return ROUND.bend * (Math.sin(u * 2) * Math.cos(w) + Math.sin(u * 3) * Math.sin(w)) * THREE.MathUtils.smoothstep(along, 3, 14) * THREE.MathUtils.smoothstep(ROUND.r - along, 4, 12); };
+// How many metres a place is outside the clearings and paths; 0 or less is within them.
 export function beyond(x, z) {
   const dx = x - ROUND.x, dz = z - ROUND.z, d = Math.hypot(dx, dz); if (d > ROUND.r + ROUND.glade + 4) return 9;
-  const step = TAU / ROUND.n; let a = Math.atan2(dx, dz) - ROUND.turn; a -= step * Math.floor(a / step + 0.5); const along = d * Math.cos(a), across = d * Math.sin(a);
-  return Math.min(d - ROUND.start, Math.hypot(along - ROUND.r, across) - ROUND.glade, along < ROUND.r ? Math.abs(across - ROUND.bend * Math.sin(along * TAU / ROUND.r)) - ROUND.path : 9);
+  const step = TAU / ROUND.n, a = Math.atan2(dx, dz) - ROUND.turn, k = Math.floor(a / step + 0.5), b = a - step * k, along = d * Math.cos(b), across = d * Math.sin(b);
+  return Math.min(d - ROUND.start, Math.hypot(along - ROUND.r, across) - ROUND.glade, along < ROUND.r ? Math.abs(across - snake(along, ((k % ROUND.n) + ROUND.n) % ROUND.n)) - ROUND.path : 9);
 }
 // How deep the grass is, 0 (cropped meadow) to 1 (TALL). Stands a few dozen metres across, with ragged edges.
 export function deep(x, z) {
   const far = Math.hypot(x - MOWN.x, z - MOWN.z) - MOWN.r; if (far <= 0) return 0;
   const cut = Math.hypot(x - CUT.x, z - CUT.z) - CUT.r; if (cut <= 0) return 0;
   const w = (i, bend = 0) => sine(WAVES[i], x, z, bend), b = w(10), thick = THREE.MathUtils.clamp((GROWN.r - Math.hypot(x - GROWN.x, z - GROWN.z)) / 14, 0, 1), gap = NEST.r > 0 ? THREE.MathUtils.smoothstep(Math.hypot(x - NEST.x, z - NEST.z), NEST.r, NEST.r + 0.7) : 1;
-  return THREE.MathUtils.smoothstep(0.60 * w(9, 1.5 * b) + 0.36 * w(11, 1.2 * b) + 0.13 * w(12) + 0.10 * w(13) + thick, 0.10, 0.88) * Math.min(1, far / 1.5) * Math.min(1, cut / 1.5) * THREE.MathUtils.clamp(beyond(x, z) / 1.5, 0, 1) * gap;
+  const round = THREE.MathUtils.smoothstep(ROUND.r + 1 + 2 * w(12) + 1.5 * w(13) - Math.hypot(x - ROUND.x, z - ROUND.z), 0, 4);      // the circle he sets out from, with a ragged edge
+  return Math.max(round, THREE.MathUtils.smoothstep(0.60 * w(9, 1.5 * b) + 0.36 * w(11, 1.2 * b) + 0.13 * w(12) + 0.10 * w(13) + thick, 0.10, 0.88)) * Math.min(1, far / 1.5) * Math.min(1, cut / 1.5) * THREE.MathUtils.clamp(beyond(x, z) / 1.5, 0, 1) * gap;
 }
 
 const uWave = { value: WAVES.map(() => new THREE.Vector4()) }, uGustPhase = { value: new THREE.Vector2() }, uMown = { value: new THREE.Vector3(0, 0, MOWN.r) }, uCut = { value: new THREE.Vector3(0, 0, CUT.r) }, uGrown = { value: new THREE.Vector3(0, 0, GROWN.r) }, uNest = { value: new THREE.Vector3() }, uRound = { value: new THREE.Vector2() };
@@ -77,10 +81,11 @@ float height(vec2 p){ // the same hills as height() in terrain.js
   return h; }
 float wild(vec2 p){ return smoothstep(-.9,1.1,wave(7,p,1.7*wave(8,p,0.))); }      // 0 lush, 1 dry and golden
 float bloom(vec2 p){ float a=wave(8,p,2.1*wave(3,p,0.)); return .07+.93*smoothstep(-.35,.85,a); } // share of the daisies that grow here
-float beyond(vec2 p){ p-=uRound; float d=length(p); if(d>${(ROUND.r + ROUND.glade + 4).toFixed(1)}) return 9.;   // the same as beyond() in terrain.js
-  float s=${(TAU / ROUND.n).toFixed(6)}, a=atan(p.x,p.y)-${ROUND.turn.toFixed(4)}; a-=s*floor(a/s+.5); vec2 q=d*vec2(cos(a),sin(a));
-  return min(min(d-${ROUND.start.toFixed(1)},length(q-vec2(${ROUND.r.toFixed(1)},0.))-${ROUND.glade.toFixed(1)}),q.x<${ROUND.r.toFixed(1)}?abs(q.y-${ROUND.bend.toFixed(2)}*sin(q.x*${(TAU / ROUND.r).toFixed(6)}))-${ROUND.path.toFixed(2)}:9.); }
-float deep(vec2 p){ float b=wave(10,p,0.); return clamp(beyond(p)/1.5,0.,1.)*clamp((distance(p,uMown.xy)-uMown.z)/1.5,0.,1.)*clamp((distance(p,uCut.xy)-uCut.z)/1.5,0.,1.)*smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)+clamp((uGrown.z-distance(p,uGrown.xy))/14.,0.,1.))*(uNest.z>0.?smoothstep(uNest.z,uNest.z+.7,distance(p,uNest.xy)):1.); } // the same as deep() in terrain.js
+float beyond(vec2 p){ p-=uRound; float d=length(p); if(d>${(ROUND.r + ROUND.glade + 4).toFixed(1)}) return 9.;   // the same as beyond() and snake() in terrain.js
+  float s=${(TAU / ROUND.n).toFixed(6)}, a=atan(p.x,p.y)-${ROUND.turn.toFixed(4)}, k=floor(a/s+.5); a-=s*k; vec2 q=d*vec2(cos(a),sin(a));
+  float u=q.x*${(Math.PI / ROUND.r).toFixed(6)}, w=mod(k+.5,${ROUND.n.toFixed(1)})*2.4-.3, side=${ROUND.bend.toFixed(2)}*(sin(u*2.)*cos(w)+sin(u*3.)*sin(w))*smoothstep(3.,14.,q.x)*smoothstep(4.,12.,${ROUND.r.toFixed(1)}-q.x);
+  return min(min(d-${ROUND.start.toFixed(1)},length(q-vec2(${ROUND.r.toFixed(1)},0.))-${ROUND.glade.toFixed(1)}),q.x<${ROUND.r.toFixed(1)}?abs(q.y-side)-${ROUND.path.toFixed(2)}:9.); }
+float deep(vec2 p){ float b=wave(10,p,0.); return clamp(beyond(p)/1.5,0.,1.)*clamp((distance(p,uMown.xy)-uMown.z)/1.5,0.,1.)*clamp((distance(p,uCut.xy)-uCut.z)/1.5,0.,1.)*max(smoothstep(0.,4.,${(ROUND.r + 1).toFixed(1)}+2.*wave(12,p,0.)+1.5*wave(13,p,0.)-distance(p,uRound)),smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)+clamp((uGrown.z-distance(p,uGrown.xy))/14.,0.,1.)))*(uNest.z>0.?smoothstep(uNest.z,uNest.z+.7,distance(p,uNest.xy)):1.); } // the same as deep() in terrain.js
 #endif
 `;
 

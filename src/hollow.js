@@ -20,7 +20,7 @@ export const within = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return { 
 export const spot = (h, along, across = 0) => ({ x: h.x + h.s * along + h.c * across, z: h.z + h.c * along - h.s * across });
 
 // ---- where they lie -----------------------------------------------------------------
-export const OPEN = { x: ROUND.x, z: ROUND.z, heading: 3.25 };            // where the game opens: facing down the longest view, the sun over his shoulder
+export const OPEN = { x: ROUND.x, z: ROUND.z, heading: ROUND.turn };            // where the game opens: facing down the first path and the longest view, the sun over his shoulder
 // Around him as he sets out, one for each game, evenly spaced and end on to him (ROUND in terrain.js, whose `n` must be the number of games).
 // Past FAR metres from there, one in every square of CELL metres, on gentle open ground. Neighbouring squares lead to different games.
 const CELL = 300, FAR = 300, LEADS = ['herd', 'ring', 'kite', 'throw', 'bramble'], cells = new Map(), cellOf = (x) => Math.floor(x / CELL);

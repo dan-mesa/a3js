@@ -8,7 +8,7 @@ import { award } from './prizes.js';
 
 const { sin, cos, hypot, min, max, PI } = Math, clamp = (x, a, b) => min(b, max(a, x));
 const $ = (id) => document.getElementById(id), number = (n) => n.toLocaleString('en');
-const WIDE = 130; // metres from the middle of the map to its edge, in the meadow
+const WIDE = 70;  // metres from the middle of the map to its edge, in the meadow
 const GOLD = '#ffc94d', NAMES = Object.keys(GAMES);
 
 export function createTally() {
@@ -31,7 +31,7 @@ export function createTally() {
     const size = map.clientWidth, dpr = min(devicePixelRatio, 2), S = Math.round(size * dpr); if (!S) return; if (map.width !== S) map.width = map.height = S; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size, size);
     const R = size / 2, rim = finding ? 9 : 7, k = (R - rim) / (finding ? WIDE : on.board.reach), place = (x, z, loose) => { const dx = x - him.x, dz = z - him.z, a = -dx * cos(yaw) + dz * sin(yaw), b = dx * sin(yaw) + dz * cos(yaw), d = hypot(a, b) * k, far = d > R - rim && !loose ? (R - rim) / d : 1; return [R + a * k * far, R - b * k * far, far < 1]; };
     const dot = (x, y, r, fill, edge) => { g.beginPath(); g.arc(x, y, r, 0, PI * 2); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = 1.4; g.stroke(); } };
-    g.strokeStyle = 'rgb(255 255 255 / 0.14)'; g.lineWidth = 1; for (const r of finding ? [50, 100] : [20, 40]) { g.beginPath(); g.arc(R, R, r * k, 0, PI * 2); g.stroke(); }
+    g.strokeStyle = 'rgb(255 255 255 / 0.14)'; g.lineWidth = 1; for (const r of finding ? [25, 50] : [20, 40]) { g.beginPath(); g.arc(R, R, r * k, 0, PI * 2); g.stroke(); }
     // The way in, or out: the end of a log.
     const hole = (h, r) => { const [x, y, away] = place(h.x, h.z); dot(x, y, r, '#1d140c', away ? GOLD : 'rgb(255 253 244 / 0.8)'); };
     if (finding) { logs.slice().reverse().forEach((h, i, a) => { const first = i === a.length - 1, r = first ? 8 : 7, p = pictures[h.game], [x, y] = place(h.x, h.z); g.globalAlpha = first ? 1 : 0.8; dot(x, y, r, '#1d140c', first ? GOLD : null); if (p.complete && p.naturalWidth) g.drawImage(p, x - r * 0.72, y - r * 0.72, r * 1.44, r * 1.44); }); g.globalAlpha = 1; } else on.board.draw(rules, { g, R, k, place, dot, hole, him });

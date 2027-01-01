@@ -89,15 +89,15 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
 Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite, the long throw or Lost Bramble. Running back through it returns him to
 the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite`, `?throw` and `?bramble` skip the walk.
 
-He sets out from the middle of a circle of logs, one for each game, 100 metres away and evenly spaced. The way to each is a winding path mown through any tall grass or wood.
+He sets out from the middle of a circle of logs, one for each game, 50 metres away and evenly spaced. The circle is full of tall grass, and a mown path snakes through it to each.
 Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass in the corner shows each game's picture where its nearest log lies
 and says how far it is, a kite in the shape of a sheep, a hurdle, a diamond, a disc or a ram flies over each, and bleating, barking, flapping or squeaking can be heard from inside when he is close.
 
 The best rosette he has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
 
 - `src/hollow.js` is where they lie, what their walls stop, and how much light gets in; it draws nothing. `CIRCLE` is the ones around `OPEN`, where the game begins. `CELL` sets how far apart the rest are, `LEADS` which games they lead to, and `fits` what ground will do.
-  `ROUND` in `src/terrain.js` is the size of the circle, its paths and its clearings (`beyond`, which `deep` reads in JavaScript and in the shaders). When a game is added, set its `n` to match
-  and choose `turn` again so that the logs lie along their slopes and not across them: for six, 2.83 does best.
+  `ROUND` in `src/terrain.js` is the size of the circle, its paths (`snake`) and its clearings (`beyond`, which `deep` reads in JavaScript and in the shaders). When a game is added, set its `n` to match
+  and choose `turn` again so that the logs lie along their slopes and not across them: for six, 3.40 does best.
   Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
 - `src/log.js` draws the log at three levels of detail, its ivy and signposts, and the kite, which flies higher and larger the farther off he is.
 - `src/prizes.js` keeps the best round and the best rosette of each game in the browser. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
