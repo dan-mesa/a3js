@@ -101,12 +101,14 @@ and says how far it is, a kite in the shape of a sheep or a hurdle flies over ea
 ### The show ring
 
 An agility course against the clock: eight hurdles, a hollow log to run through and six poles to weave, in order. Whatever comes next glows gold, and the map shows the way round.
+A gold arrow lights the grass ahead of him and bends towards what is next, even when it is behind him. At the poles the arrow gives way to a gold line that winds past each pole on the side he should take.
 The clock starts as he crosses the start. Anything done cleanly is worth 100, and each in a row is worth more, up to ×5. A jump with its top right over the bar earns 50 on top.
 A knocked bar adds 5 seconds, a pole passed on the wrong side 2, and anything left out 10, and each ends the run of clean ones. Every second under 45 is worth 100.
 
 - `src/ring.js` is the course, the rules and the points, and draws nothing. `COURSE` is the layout, in metres from the middle of the ring. Whether a bar falls is worked out from where his paws really are.
   He steadies himself for the poles (`pace`), since he cannot turn tightly enough at a run.
 - The ring is mown out of tall grass by `MOWN` in `src/terrain.js`, which `deep` reads in JavaScript and in the shaders.
+- `lead` in `src/ring.js` says which spot to make for next. `guide` in `src/hurdles.js` turns that into the arrow and the line, and `guided` in `src/field.js` lights the grass with them.
 - `src/hurdles.js` draws it. `src/bunting.js` has what it shares with the sheepfold: posts, pennants, flags, petals and shadows.
 
 ### Herding

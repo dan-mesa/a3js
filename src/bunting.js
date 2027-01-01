@@ -46,7 +46,7 @@ export function petals() {
   const m = new THREE.Mesh(g, endless({ side: THREE.DoubleSide, fragmentShader: PLAIN, uniforms: { uOrigin: { value: new THREE.Vector2() } }, vertexShader: `attribute vec4 aFrom, aGo; attribute vec3 aCol; uniform vec2 uOrigin; varying vec3 vC; ${COMMON}${FIELD_GLSL}
     void main(){ float t=uTime-aGo.w, end=2.6+aFrom.w*1.6; if(t<0.||t>end){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
       float k=1.7, e=(1.-exp(-k*t))/k; vec3 p=aFrom.xyz-vec3(uOrigin.x,0.,uOrigin.y)+aGo.xyz*e+vec3(.35,0.,.26)*t; p.y-=1.15*(t-e)*1.05; float s=aFrom.w*40.; p.xz+=vec2(sin(t*3.+s),cos(t*2.6+s*1.3))*.12*min(t,1.);
-      float a=t*(3.+aFrom.w*5.)+s, b=t*2.3+s*2.; vec3 u=vec3(cos(a),sin(a)*.6,sin(b)*.5), v=normalize(cross(u,vec3(sin(b),.4,cos(a)))); u=normalize(u); float w=.055*(.7+.6*aFrom.w)*smoothstep(end,end-.5,t); w=max(w,uPixel*distance(p,cameraPosition)*1.6*step(.001,w));
+      float a=t*(3.+aFrom.w*5.)+s, b=t*2.3+s*2.; vec3 u=vec3(cos(a),sin(a)*.6,sin(b)*.5), v=normalize(cross(u,vec3(sin(b),.4,cos(a)))); u=normalize(u); float w=.055*(.7+.6*aFrom.w)*smoothstep(end,end-.5,t); float away=distance(p,cameraPosition); w=max(w,uPixel*away*1.6*step(.001,w))*smoothstep(.5,1.6,away); // gone before one can fill the lens
       vec3 q=p+(u*position.x+v*position.y+cross(u,v)*position.z)*w, N=cross(u,v), V=normalize(cameraPosition-q); float g=height(q.xz); q.y=max(q.y,g+.10);
       vC=haze(aCol*(uSunCol*(.30+.5*abs(dot(N,uSunDir))+.35*pow(sat(dot(-V,uSunDir)),2.))+ambient(N)),q); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }` }));
   m.frustumCulled = false; m.renderOrder = 7; let next = 0;

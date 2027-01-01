@@ -15,7 +15,7 @@ let seed = 23; const rand = () => { seed = (seed * 16807) % 2147483647; return s
 const EARTH = 860;            // how far the ground reaches
 const SHADE = { size: 320, res: 1024, step: 10 };
 export const own = { ...TERRAIN, ...PARTING, uHue: { value: null }, uShade: { value: null }, uShadeAt: { value: new THREE.Vector3(0, 0, 1 / SHADE.size) }, uCentre: { value: new THREE.Vector2() }, uSee: { value: new THREE.Vector2() }, // uSee.x: the height of his back
-  uCast: { value: null }, uCastAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4() },  // shadows of what a game has put out, and its chalk ring: sheep.js and hurdles.js set them
+  uCast: { value: null }, uCastAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4() }, uLead: { value: new THREE.Vector4() }, uBend: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector4() }, uWinds: { value: new THREE.Vector4() }, uWound: { value: 0 },  // shadows of what a game has put out, and its chalk ring: sheep.js and hurdles.js set them
   uLog: { value: new THREE.Vector4() }, uLogSun: { value: new THREE.Vector4() } };                                                               // the nearest hollow log: log.js
 export const endless = (o) => fieldMaterial({ ...o, defines: { ENDLESS: 1, ...o.defines }, uniforms: { ...own, ...o.uniforms } });
 

@@ -5,11 +5,11 @@ import { COMMON } from './shared.js';
 import { FIELD_GLSL } from './field.js';
 import { endless, own } from './world.js';
 import { height, origin } from './terrain.js';
-import { LOG, spot } from './hollow.js';
+import { LOG, spot, within } from './hollow.js';
 import { RING, FENCE, OPENING, WING, GATE, BEGIN, FINISH, POLES, COUNT } from './ring.js';
 import { BUNTING, PAINT, BLOW, LAY, sew, petals, dark, createCast } from './bunting.js';
 
-const { clamp, lerp } = THREE.MathUtils, { sin, cos, sqrt, exp, max, min, PI } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const { clamp, lerp, smoothstep } = THREE.MathUtils, { sin, cos, sqrt, exp, max, min, abs, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const [RED, CREAM, GOLD, BLUE] = BUNTING, PAIRS = [[RED, CREAM], [BLUE, CREAM], [GOLD, CREAM]];
 const TOP = 1.02, THICK = 0.032, POLE = 1.05, ARCH = 2.9, RAIL = 0.95;   // heights of a hurdle's uprights, a bar's radius, and the heights of the weaving poles, the gates and the fence
 
@@ -42,7 +42,7 @@ const PAINTED = /* glsl */ `uniform vec2 uSee; uniform float uNext;
 void clearOf(vec3 p){ vec3 to=p-cameraPosition, h=vec3(uDog.x,uSee.x,uDog.y)-cameraPosition; float l=length(to), k=clamp(dot(to,h)/dot(h,h),0.,1.), o=length(to-h*k), gone=max(smoothstep(1.1,.5,l), k<.86&&k>0.?smoothstep(.50,.25,o)*.9:0.);
   if(gone>0.&&fract(dot(floor(gl_FragCoord.xy),vec2(.754877,.569840)))<gone) discard; }
 vec3 painted(vec3 alb, vec3 N, vec3 p, float cloth, float next){
-  float s=dot(N,uSunDir), beat=.5+.5*sin(uTime*4.2); alb=mix(alb,vec3(.95,.55,.06),next*(cloth>0.?.9:.25));
+  float s=dot(N,uSunDir), beat=.5+.5*sin(uTime*4.2); alb=mix(alb,vec3(.95,.55,.06),next*(cloth>0.?.9:.6));
   vec3 c=alb*(uSunCol*(cloth>0.?max(sat(s),sat(-s)*.62)*.9+.08:sat(s))*treeShade(p.xz)+ambient(N)); return haze(c+next*vec3(1.,.55,.08)*(.16+.22*beat),p); }`;
 
 const LONG = OPENING - 0.03;
@@ -64,7 +64,7 @@ export function createCourse(renderer, ring) {
     const under = new THREE.Mesh(rod, dark({ ...flat, uniforms: { ...own, ...u }, vertexShader: `${PUT}${COMMON}${FIELD_GLSL}${LAY} void main(){ vec3 p=uMid+uTurn*(position*uSize.xyx); gl_Position=lay(p,height(uMid.xz)); }` })); under.frustumCulled = false; below.add(under); return u;
   };
   const weave = ring.course.findIndex((o) => o.kind === 'weave');
-  const bars = ring.course.flatMap((o, n) => (o.bars ?? []).map((b) => ({ o, b, u: stick(n, LONG, THICK, 7, PAIRS[n % 3]) }))), poles = ring.poles.map((p, i) => ({ p, u: stick(weave, POLE / 2, 0.026, 5, i % 2 ? [BLUE, CREAM] : [RED, CREAM]) }));
+  const bars = ring.course.flatMap((o, n) => (o.bars ?? []).map((b) => ({ o, b, u: stick(n, LONG, THICK, 7, PAIRS[n % 3]) }))), poles = ring.poles.map((p, i) => ({ p, u: stick(weave, POLE / 2, 0.026, 5, i % 2 ? [BLUE, CREAM] : [RED, CREAM]) })), weaves = ring.course[weave];
   const confetti = petals(); group.add(confetti); group.visible = false;
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), ACROSS = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), PI / 2), Y = V(0, 1, 0), Z = V(0, 0, 1), tip = V();
@@ -80,12 +80,24 @@ export function createCourse(renderer, ring) {
     cast.centre(x, z); own.uRing.value.set(RING.x - origin.x, RING.z - origin.z, RING.r - 0.9, glow); at.value.set(RING.x - origin.x, height(RING.x, RING.z), RING.z - origin.z); still.position.copy(at.value); confetti.material.uniforms.uOrigin.value.set(origin.x, origin.z);
     uNext.value = rules.done ? -1 : rules.going ? rules.tally.next : -2; for (const b of bars) fall(b, rules.time);
     for (const { p, u } of poles) { q.setFromAxisAngle(tip.set(cos(p.way), 0, -sin(p.way)), clamp(p.sway, -0.3, 0.3)); lie(u, p.x + sin(p.way) * p.sway * POLE / 2, p.y + POLE / 2 - 0.03, p.z + cos(p.way) * p.sway * POLE / 2, q); }
-    cast.draw();
+    // Of the poles, only the one he is coming to shines.
+    const pole = rules.going && rules.next === weaves ? rules.weaving?.pole ?? 0 : -1; poles.forEach(({ u }, i) => { u.uWho.value = i === pole ? uNext.value : -9; });
+    guide(rules); cast.draw();
   };
+  // The way, in gold light on the grass (`guided` in field.js): an arrow ahead of him that bends towards the next thing, and a line to follow through the poles.
+  // It reaches well past him, because the lens is low behind him and he hides the first few metres.
+  let bend = 0, bright = 0, wound = 0, then = 0;
+  function guide(rules) {
+    const { him } = rules, dt = clamp(rules.time - then, 0, 0.1); then = rules.time; if (!him || rules.done) { own.uBend.value.w = own.uWound.value = bright = wound = 0; return; } const ease = (rate) => 1 - exp(-rate * dt);
+    const to = rules.lead(him), q = within(weaves, him.x, him.z), winds = rules.next === weaves && q.along > -14, on = winds && q.along > -3.5 && abs(q.across) < 2.2; let turn = wrap(Math.atan2(to.x - him.x, to.z - him.z) - him.heading);
+    if (abs(turn) > 2.5 && turn * bend < 0) turn = -turn; bend += (clamp(turn, -2.3, 2.3) - bend) * ease(9); bright += ((on ? 0 : 1) - bright) * ease(6); wound += ((winds ? 1 : 0) - wound) * ease(5); const fast = smoothstep(abs(him.v), 1, 7);
+    own.uLead.value.set(him.x - origin.x, him.z - origin.z, sin(him.heading), cos(him.heading)); own.uBend.value.set(bend, lerp(4.3, 5.0, fast), lerp(1.0, 1.5, fast), bright < 0.01 ? 0 : bright);
+    own.uWind.value.set(weaves.x - origin.x, weaves.z - origin.z, weaves.s, weaves.c); own.uWinds.value.set(weaves.to, POLES.apart, rules.winding, q.along); own.uWound.value = wound < 0.01 ? 0 : wound;
+  }
   // Petals for what has just happened.
   group.cheer = (e, t) => {
     if (e.type === 'clear') confetti.throwUp(e.x, e.y - 0.5, e.z, t, e.neat ? 26 + 6 * e.times : 10 + 4 * e.times, 0.8); else if (e.type === 'done') for (let i = 0; i < 6; i++) { const p = spot(FINISH, 1 + i, i % 2 ? 1.6 : -1.6); confetti.throwUp(p.x, height(p.x, p.z) + 1, p.z, t + i * 0.25, 70, 1.6, 1.3); }
   };
-  group.hide = () => { group.visible = false; cast.off(); own.uRing.value.z = 0; confetti.clear(); };
+  group.hide = () => { group.visible = false; own.uBend.value.w = own.uWound.value = bright = wound = bend = then = 0; cast.off(); own.uRing.value.z = 0; confetti.clear(); };
   return group;
 }

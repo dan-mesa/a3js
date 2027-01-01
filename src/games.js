@@ -39,7 +39,7 @@ export const GAMES = {
     Rules: Ring, scenery: createCourse, name: 'The Show Ring', lead: 'Show ring', stop: 'Leave the ring', again: 'Run again', keep: 'dog-in-a-field.ring', wide: 0.9,
     icon: '<path d="M4 3.6a1 1 0 0 1 2 0v2.2h12V3.6a1 1 0 0 1 2 0V20a1 1 0 0 1-2 0v-2.4H6V20a1 1 0 0 1-2 0zM6 8v3h12V8zm0 5.2v2.3h12v-2.3z" />',
     prompt: true,
-    brief: `Take whatever glows gold, in order. Jump so that he is highest over the bar, and weave in and out of the poles. Clean runs multiply your points. A knocked bar costs ${FAULT} seconds.`,
+    brief: `Follow the gold arrow. Jump so that he is highest over the bar, and follow the gold line between the poles. Clean runs multiply your points. A knocked bar costs ${FAULT} seconds.`,
     call: () => ({ type: 'yap', rate: 0.8 + Math.random() * 0.7 }),
     board: {
       reach: 44, clock: tenths, count: (ring) => (ring.going || ring.done ? `${ring.tally.next} of ${THINGS}` : 'Cross the start'),

@@ -59,6 +59,18 @@ vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${HUE_TILE}.); c=vec4(c.rgb*c.rg
 ${LOG_GLSL}
 // Sun and sky left after the flock and the fold (sheep.js), and the hollow log; 1 where nothing stands in the way.
 vec2 openTo(vec2 p){ vec2 o=uLogSun.w>.5?logLight(vec3(inLog(p),0.),uLogSun.xyz):vec2(1.); if(uCastAt.z<=0.) return o; vec2 u=(p-uCastAt.xy)*uCastAt.z+.5, e=abs(u-.5); float k=smoothstep(.5,.46,max(e.x,e.y)); return k<=0.?o:o*(1.-texture2D(uCast,u).rg*k); }
+// Gold light in the grass that shows him the way at the show ring (hurdles.js). An arrow starts just ahead of him and bends towards what is next: uLead is where he is and which way he
+// faces, uBend how far it turns, how long it is, how far ahead it starts and how bright it is. And a line winds between the weaving poles: uWind is where they start and which way they go,
+// uWinds how long the row is, how far apart they are, which side to start on, and how far along he is; uWound how bright it is.
+uniform vec4 uLead, uBend, uWind, uWinds; uniform float uWound;
+vec3 guided(vec3 c, vec2 p){
+  float k=0., halo=0.;
+  if(uBend.w>0.){ vec2 d=p-uLead.xy; if(dot(d,d)<75.){ vec2 q=vec2(d.x*uLead.w-d.y*uLead.z, d.x*uLead.z+d.y*uLead.w-uBend.z); float turn=abs(uBend.x)<.02?.02:uBend.x, neck=uBend.y-2.2, r=neck/abs(turn); q.x*=sign(turn); // the shaft curves, the head is straight, and wider as it turns side on
+    float s=atan(q.y,r-q.x)*r, off=abs(r-length(vec2(r-q.x,q.y))), T=neck/r; vec2 f=vec2(sin(T),cos(T)), h=q-r*vec2(1.-f.y,f.x); float ahead=dot(h,f), in_=max(min(.17-off,min(s,neck+.1-s)),min((.9+.55*min(T,1.))*(1.-ahead/2.2)-abs(h.x*f.y-h.y*f.x),ahead)*.9); if(ahead>0.) s=neck+ahead;
+    k=smoothstep(-.03,.03,in_)*(.72+.28*sin(s*4.-uTime*9.))*uBend.w; halo=exp(-max(0.,-in_)*6.)*uBend.w; } }
+  if(uWound>0.){ vec2 d=p-uWind.xy; float a=dot(d,uWind.zw), b=d.x*uWind.w-d.y*uWind.z; if(a>-2.6&&a<uWinds.x+1.6&&abs(b)<2.5){ float w=3.14159/uWinds.y, A=.62*uWinds.z, e=abs(b-A*cos(w*a))/sqrt(1.+pow(A*w*sin(w*a),2.)), on=uWound*smoothstep(-2.6,-1.8,a)*smoothstep(uWinds.x+1.6,uWinds.x+.8,a)*mix(.0,1.,smoothstep(-.6,.5,a-uWinds.w));
+    k=max(k,smoothstep(.15,.09,e)*on*(.70+.30*sin(a*5.-uTime*9.))); halo=max(halo,exp(-max(0.,e-.1)*6.)*on); } }
+  return k+halo<=.01?c:mix(c,vec3(2.1,1.18,.10),k*.85)+c*vec3(1.5,.95,.1)*halo*.55+vec3(.10,.055,.004)*halo; }
 float treeShade(vec2 p){ vec2 u=(p-uShadeAt.xy)*uShadeAt.z+.5, e=abs(u-.5); return 1.-texture2D(uShade,u).r*smoothstep(.5,.45,max(e.x,e.y)); } // sun left after the trees
 #else
 vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${MAP_SIZE}.+.5); return vec4(c.rgb*c.rgb, c.a); }
@@ -110,6 +122,9 @@ export const GROUND_FRAG = /* glsl */ `varying vec3 vP, vN; ${COMMON}${FIELD_GLS
 #endif
         float back=pow(sat(dot(normalize(vP-cameraPosition),uSunDir)),3.);
         c=c*(uSunCol*mix(sat(N.y*.55), .62+.5*back, far)*sh + ambient(N)*mix(.5,.9,far)*ds);
+#ifdef ENDLESS
+        c=guided(c,vP.xz);
+#endif
         gl_FragColor=vec4(haze(c,vP),1.); }`;
 function ground() {
   const pos = [], idx = [], A = 128;
@@ -251,6 +266,9 @@ void main(){
   vec3 c=g*(uSunCol*sat(dot(N,uSunDir)*.75+.25)*occ*sh + ambient(N)*occ*ds);
   c+=g*vec3(1.25,1.3,.35)*uSunCol*pow(back,2.5)*.75*occ*sh*t;        // light through the blades
   vec3 H=normalize(V+uSunDir); c+=uSunCol*pow(sat(dot(N,H)),26.)*.045*occ*sh*t;
+#ifdef ENDLESS
+  if(R<24.) c=guided(c,xz);
+#endif
   vC=haze(c,p);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;

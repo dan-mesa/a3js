@@ -63,6 +63,17 @@ export class Ring {
   // What he has to take next: an obstacle, the start before he has crossed it, or the finish.
   get next() { return !this.going && !this.done ? BEGIN : COURSE[this.tally.next] ?? FINISH; }
 
+  // How he should wind between the poles: 1 to pass the first on its left, -1 on its right. He may start on either side, and the rest follows from the last one he passed.
+  get winding() { const W = this.weaving; return W ? -W.side * (W.pole % 2 ? -1 : 1) : 1; }
+  // The spot he should make for now: in front of the next thing and square to it, then through it, or round to the near side if he has gone by.
+  lead(him) {
+    const o = this.next, { along, across } = within(o, him.x, him.z), back = o.from - along, side = Math.sign(across) || 1;
+    if (o.kind === 'weave' && along > -6 && along < o.to + 0.5 && abs(across) < 2.5) { const a = max(along + 1.1, 0); return spot(o, a, 0.62 * this.winding * cos(PI * a / POLES.apart)); }
+    if (back > 0) return spot(o, back < 3 ? o.to + 3 : o.from - min(back * 0.5, 8));
+    if (along < o.to + 0.3 && abs(across) < OPENING) return spot(o, o.to + 3);
+    return spot(o, min(along, o.from) - 3, side * max(3.2, abs(across) - 1));
+  }
+
   // What a round thing has walked into: trees, logs, posts and poles. Bars do not stop him, they fall.
   block(x, z, r) {
     let out = this.trees(x, z, r); if (!this.on) return out; const worse = (w) => { if (w && (!out || w.gap > out.gap)) out = w; };
@@ -80,7 +91,7 @@ export class Ring {
 
   // One step of DT seconds, after he has taken his.
   step(him) {
-    if (!this.on) return; this.time += DT; const T = this.tally, now = [him, ...him.legs.map((L) => L.pos)].map((p) => ({ x: p.x, z: p.z, y: p.y ?? 0 })), was = this.was ?? now; this.was = now; if (this.busy) T.time += DT;
+    if (!this.on) return; this.him = him; this.time += DT; const T = this.tally, now = [him, ...him.legs.map((L) => L.pos)].map((p) => ({ x: p.x, z: p.z, y: p.y ?? 0 })), was = this.was ?? now; this.was = now; if (this.busy) T.time += DT;
     for (const p of this.poles) { p.sway += p.kick * DT * 9; p.kick -= (p.sway * 260 + p.kick * 7) * DT; }
     // Whether he has gone forwards over a line across the way at `along`, and how far to the side.
     const crossed = (o, along, wide) => { const a = within(o, was[0].x, was[0].z), b = within(o, him.x, him.z); return a.along < along && b.along >= along && abs(b.across) < wide && hypot(him.x - was[0].x, him.z - was[0].z) < 1 ? b : null; };
