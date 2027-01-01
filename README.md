@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run and a runaway kite to chase at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run, a runaway kite to chase and flying discs to catch at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
 
 ```bash
 npm install
@@ -86,11 +86,11 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
 
 ### The hollow logs
 
-Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring or the runaway kite. Running back through it returns him to
-the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring` and `?kite` skip the walk.
+Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite or the long throw. Running back through it returns him to
+the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite` and `?throw` skip the walk.
 
 Logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near. The first, in sight of the start, leads to the sheep, and neighbours lead to different games. Three things lead to them: the compass in the corner points to the nearest for each game
-and says how far it is, a kite in the shape of a sheep, a hurdle or a diamond flies over each, and bleating, barking or flapping can be heard from inside when he is close.
+and says how far it is, a kite in the shape of a sheep, a hurdle, a diamond or a disc flies over each, and bleating, barking or flapping can be heard from inside when he is close.
 
 The best rosette he has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
 
@@ -125,6 +125,18 @@ A bow is worth 200, and each in a row is worth more, up to ×5. A miss, or letti
   `lead` is where the arrow points: straight at the kite, but round woods. Tall grass is left to the player.
 - `src/kite.js` draws it, its tail and the ring. `up` in `src/games.js` and `sky` in `src/chase.js` tip the lens up to keep it in the picture.
 
+### The long throw
+
+Two wooden throwers face each other down a mown field. He stands in the chalk ring by one and turns to the field, and a disc sails over his head. Wherever he catches it he is nearer the other thrower,
+so he carries it on to there and the next comes back the other way. There are eight, each farther than the last.
+After the first, the wind bends every flight, from a new side each time. The windsocks, the seeds in the air and two arrows on the map show which way it blows and how hard.
+The gold arrow and a chalk ring show where the disc is heading as it flies now; the wind moves that spot, so running a little downwind of it at first saves ground. He settles to the disc's pace as it comes down, and a leap as the circle round it turns gold takes it.
+A catch is worth 5 for each metre it flew and up to 150 for height, and each leaping catch in a row is worth more, up to ×5. He can take a low disc without leaping, but that earns nothing for height and adds nothing to the row. One that reaches the grass ends the row.
+
+- `src/throw.js` is the flights, the rules and the points, and draws nothing. `THROWS` is how far, high and bent each throw is and how many seconds he has to spare; `REACH` and `LOW` are how near his mouth must come. `spot` is where the disc is heading, and `pace` how he settles under it.
+- `src/disc.js` draws the discs, their trail, the throwers, the windsocks and the seeds.
+- The field is mown out of tall grass by `CUT` in `src/terrain.js`, in the same way as the show ring.
+
 ### Herding
 
 Ten sheep are scattered within 46 metres of where he comes out, and he drives them home to a ring of flags.
@@ -149,3 +161,4 @@ so gathering a few first beats fetching them singly. Good barks and time to spar
 - `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.
 - `node tools/ring-check.mjs 12 0.12` runs 12 rounds of the show ring with a simple player whose jumps are up to 0.12 seconds out, and prints the same. Run it after changing anything in `src/ring.js`.
 - `node tools/chase-check.mjs 16 0.3` chases the kite 16 times with a simple player who leaps up to 0.3 seconds after the ring turns gold, and prints the same. Run it after changing anything in `src/chase.js`.
+- `node tools/throw-check.mjs 8 0.2` plays 8 rounds of the long throw with a simple player who leaps up to 0.2 seconds after the circle turns gold, and prints the same. Add `flat` for one who never leaps. Run it after changing anything in `src/throw.js`.

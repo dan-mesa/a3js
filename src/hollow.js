@@ -1,4 +1,4 @@
-// Hollow logs, big enough to run through. Trotting into one in the meadow takes him to a game: the sheepfold (herd.js), the show ring (ring.js) or the runaway kite (chase.js), and back again.
+// Hollow logs, big enough to run through. Trotting into one in the meadow takes him to a game: the sheepfold (herd.js), the show ring (ring.js), the runaway kite (chase.js) or the long throw (throw.js), and back again.
 // This says where they lie, what their walls stop and what light gets in. log.js draws them. They are a function of place, like everything here,
 // and lie all over the meadow, so there is always one within a few hundred metres.
 import { SUN_DIR } from './shared.js';
@@ -23,7 +23,7 @@ export const spot = (h, along, across = 0) => ({ x: h.x + h.s * along + h.c * ac
 export const OPEN = { x: 9, z: 12, heading: 3.25 };                       // where the game opens: facing down the longest view, the sun over his shoulder
 // One in every square of CELL metres, on gentle open ground. The first is placed by hand, in sight of where he starts.
 // Neighbouring squares lead to different games, and the first always to the sheep.
-const CELL = 300, LEADS = ['herd', 'ring', 'kite'], HOME = lay(9.1, -14, 3.27, LEADS[0]), cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
+const CELL = 300, LEADS = ['herd', 'ring', 'kite', 'throw'], HOME = lay(9.1, -14, 3.27, LEADS[0]), cells = new Map(), cellOf = (x) => Math.floor(x / CELL);
 function fits(x, z, heading) {
   for (const r of [0, 4, 9]) for (let k = 0; k < (r ? 8 : 1); k++) { const X = x + sin(k * PI / 4) * r, Z = z + cos(k * PI / 4) * r; if (deep(X, Z) > 0.01 || woods(X, Z) > 0.02) return false; }
   const g = slope(x, z, 3); return abs(g.x * cos(heading) - g.z * sin(heading)) < 0.05 && abs(g.x * sin(heading) + g.z * cos(heading)) < 0.12;

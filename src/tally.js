@@ -59,7 +59,7 @@ export function createTally() {
       if (finding) {                                                             // the nearest log for each game, nearest first
         const all = NAMES.map((n) => ({ n, ...nearest(him.x, him.z, 1, n)[0] })).filter((l) => l.h).sort((p, q) => p.d - q.d);
         for (const n of NAMES) { const i = all.findIndex((l) => l.n === n), el = $(`to-${n}`).closest('[data-game]'); el.style.order = i; el.hidden = i < 0; }
-        all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run through the log' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h));
+        all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run in' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h));
       }
       if (!on) return; const T = play.tally, board = on.board;
       if (!card.hidden) { if (!asking) { rested = true; off = 0; } else if (rested && (off += dt) > 0.5) card.hidden = true; }       // it goes if he sets off again

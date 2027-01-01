@@ -70,7 +70,7 @@ function buildLog({ round, long, leaves }) {
 }
 
 // Outlines for the boards and the kite: p from about -1 to 1. Returns how much is the light part (wool, a hurdle's bars, or cloth), then the dark (face and legs, its uprights, or a kite's sticks and tail).
-const MARKS = { herd: 0, ring: 1, kite: 2 };
+const MARKS = { herd: 0, ring: 1, kite: 2, throw: 3 };
 const MARK_GLSL = /* glsl */ `uniform float uMark;
 float oval(vec2 p, vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); }
 vec2 sheepMark(vec2 p, float e){
@@ -85,7 +85,11 @@ vec2 kiteMark(vec2 p, float e){
   vec2 q=mat2(.94,.34,-.34,.94)*(p-vec2(-.06,.16)); float w=.60*(q.y>.18?(.80-q.y)/.62:(q.y+.72)/.90), cloth=smoothstep(e,-e,max(abs(q.x)-w,-.72-q.y)*.8);
   float sticks=smoothstep(e,-e,min(abs(q.x),abs(q.y-.18))-.032)*cloth, t=clamp((-.52-p.y)/.42,0.,1.), tail=max(abs(p.x-.16-.62*t-.10*sin(t*9.))-.045,abs(p.y+.73)-.21);
   return vec2(cloth*(1.-sticks),max(sticks,smoothstep(e,-e,tail))); }
-vec2 mark(vec2 p, float e, float fat){ return uMark>1.5?kiteMark(p,e):uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
+vec2 discMark(vec2 p, float e){
+  vec2 q=mat2(.95,.31,-.31,.95)*(p-vec2(.12,.06)); float d=length(q/vec2(.80,.40))-1., lip=length((q+vec2(0.,.13))/vec2(.80,.40))-1., band=abs(length((q-vec2(0.,.02))/vec2(.50,.22))-1.)*.3-.05, top=smoothstep(e,-e,d*.5);
+  vec2 w=p-vec2(-.72,-.52); float lines=9.; for(int i=0;i<3;i++){ float k=float(i); vec2 l=mat2(.95,.31,-.31,.95)*(w-vec2(.05,-.17)*k*.9); lines=min(lines,max(abs(l.y)-.035,abs(l.x-.10*k)-.20)); }
+  float under_=smoothstep(e,-e,lip*.5)*(1.-top), ring=smoothstep(e,-e,band)*top; return vec2(top*(1.-ring),max(max(under_,ring),smoothstep(e,-e,lines))); }
+vec2 mark(vec2 p, float e, float fat){ return uMark>2.5?discMark(p,e):uMark>1.5?kiteMark(p,e):uMark>.5?hurdleMark(p,e,fat):sheepMark(p,e); }
 `;
 const LOG_VERT = /* glsl */ `attribute vec2 aK; attribute vec3 aC; uniform vec3 uAt, uLie; uniform float uBare, uRose; varying vec3 vP, vN, vL, vC; varying float vK; ${COMMON}
 vec3 turned(vec3 v){ return vec3(uLie.y*v.x+uLie.x*v.z, v.y, uLie.y*v.z-uLie.x*v.x); }
@@ -151,7 +155,8 @@ void main(){ vK=aK; vQ=position; vec3 to=normalize(vec3(cameraPosition.x-uKite.x
 const KITE_FRAG = /* glsl */ `varying vec3 vP, vQ, vN; varying float vK; ${COMMON}${FIELD_GLSL}${MARK_GLSL}
 void main(){ vec3 N=normalize(vN), alb; float a=1.;
   if(vK<.5){ float e=max(fwidth(vQ.x),fwidth(vQ.y)); vec2 m=mark(vQ.xy,e*.8+.004,.135); if(m.x+m.y<.5) discard;
-   if(uMark>1.5){ vec2 q=mat2(.94,.34,-.34,.94)*(vQ.xy-vec2(-.06,.16)); alb=(q.x>0.)==(q.y>.18)?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
+   if(uMark>2.5){ vec2 q=mat2(.95,.31,-.31,.95)*(vQ.xy-vec2(.12,.06)); alb=mix(vec3(.95,.56,.07),vec3(.80,.060,.035),step(1.,length((q-vec2(0.,.02))/vec2(.50,.22)))); alb=mix(alb,vec3(.10,.20,.36),m.y); }
+   else if(uMark>1.5){ vec2 q=mat2(.94,.34,-.34,.94)*(vQ.xy-vec2(-.06,.16)); alb=(q.x>0.)==(q.y>.18)?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
    else if(uMark>.5){ alb=mod(floor(vQ.x*3.1+.5)+floor((vQ.y+.98)*2.5),2.)<.5?vec3(.80,.060,.035):vec3(.95,.56,.07); alb=mix(alb,vec3(.10,.20,.36),m.y); }
    else { vec2 q=vQ.xy-vec2(.10,.08); float seam=min(abs(q.x*.8+q.y*.35),abs(q.y-.02)); float half_=step(0.,q.x*.8+q.y*.35), up=step(.02,q.y); alb=half_==up?vec3(.80,.060,.035):vec3(.95,.56,.07);                 // patches of red and gold, to stand out against cloud
     alb=mix(alb,vec3(.93,.88,.76),max(smoothstep(e+.022,.012,seam),smoothstep(.80-e,.84,length(q/vec2(.68,.50))-.10*abs(sin(atan(q.y/.50,q.x/.68)*4.5+.4)))));   // with a curly white hem

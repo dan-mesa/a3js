@@ -28,15 +28,18 @@ export const slope = (x, z, e = 0.2) => ({ x: (height(x + e, z) - height(x - e, 
 export const TALL = 1.05;
 // The show ring (ring.js) is mown out of it, as far as `r` metres from its middle.
 export const MOWN = { x: 3708, z: 3988, r: 33 };
+// So is the field where discs are thrown (throw.js).
+export const CUT = { x: 5000, z: -2000, r: 54 };
 // How deep the grass is, 0 (cropped meadow) to 1 (TALL). Stands a few dozen metres across, with ragged edges.
 export function deep(x, z) {
   const far = Math.hypot(x - MOWN.x, z - MOWN.z) - MOWN.r; if (far <= 0) return 0;
+  const cut = Math.hypot(x - CUT.x, z - CUT.z) - CUT.r; if (cut <= 0) return 0;
   const w = (i, bend = 0) => sine(WAVES[i], x, z, bend), b = w(10);
-  return THREE.MathUtils.smoothstep(0.60 * w(9, 1.5 * b) + 0.36 * w(11, 1.2 * b) + 0.13 * w(12) + 0.10 * w(13), 0.10, 0.88) * Math.min(1, far / 1.5);
+  return THREE.MathUtils.smoothstep(0.60 * w(9, 1.5 * b) + 0.36 * w(11, 1.2 * b) + 0.13 * w(12) + 0.10 * w(13), 0.10, 0.88) * Math.min(1, far / 1.5) * Math.min(1, cut / 1.5);
 }
 
-const uWave = { value: WAVES.map(() => new THREE.Vector4()) }, uGustPhase = { value: new THREE.Vector2() }, uMown = { value: new THREE.Vector3(0, 0, MOWN.r) };
-export const TERRAIN = { uWave, uGustPhase, uMown };
+const uWave = { value: WAVES.map(() => new THREE.Vector4()) }, uGustPhase = { value: new THREE.Vector2() }, uMown = { value: new THREE.Vector3(0, 0, MOWN.r) }, uCut = { value: new THREE.Vector3(0, 0, CUT.r) };
+export const TERRAIN = { uWave, uGustPhase, uMown, uCut };
 const turnsOf = (x) => x - TAU * Math.floor(x / TAU);
 // Keeps the origin within reach of him. Returns true when it has moved.
 export function centreOn(x, z, reach = 300, force = false) {
@@ -44,6 +47,7 @@ export function centreOn(x, z, reach = 300, force = false) {
   origin.x = Math.round(x / SHIFT) * SHIFT; origin.z = Math.round(z / SHIFT) * SHIFT;
   WAVES.forEach((w, i) => uWave.value[i].set(w.kx, w.kz, turnsOf(w.start + w.kx * origin.x + w.kz * origin.z), w.high));
   uMown.value.x = MOWN.x - origin.x; uMown.value.y = MOWN.z - origin.z;
+  uCut.value.x = CUT.x - origin.x; uCut.value.y = CUT.z - origin.z;
   uGustPhase.value.set(turnsOf(origin.x * 1.7 + origin.z * 1.1), turnsOf(origin.x * 3.1 - origin.z * 2.3));
   return true;
 }
@@ -52,7 +56,7 @@ centreOn(0, 0, 0, true);
 export const TERRAIN_GLSL = /* glsl */ `
 #ifndef HILLS
 #define HILLS
-uniform vec4 uWave[${WAVES.length}]; uniform vec3 uMown;
+uniform vec4 uWave[${WAVES.length}]; uniform vec3 uMown; uniform vec3 uCut;
 float wave(int i, vec2 p, float bend){ return sin(dot(uWave[i].xy,p)+uWave[i].z+bend); }
 float height(vec2 p){ // the same hills as height() in terrain.js
   float a=wave(0,p,0.), b=wave(1,p,0.), bend=a*1.3-b*.9, h=a*uWave[0].w+b*uWave[1].w;
@@ -60,7 +64,7 @@ float height(vec2 p){ // the same hills as height() in terrain.js
   return h; }
 float wild(vec2 p){ return smoothstep(-.9,1.1,wave(7,p,1.7*wave(8,p,0.))); }      // 0 lush, 1 dry and golden
 float bloom(vec2 p){ float a=wave(8,p,2.1*wave(3,p,0.)); return .07+.93*smoothstep(-.35,.85,a); } // share of the daisies that grow here
-float deep(vec2 p){ float b=wave(10,p,0.); return clamp((distance(p,uMown.xy)-uMown.z)/1.5,0.,1.)*smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)); } // the same as deep() in terrain.js
+float deep(vec2 p){ float b=wave(10,p,0.); return clamp((distance(p,uMown.xy)-uMown.z)/1.5,0.,1.)*clamp((distance(p,uCut.xy)-uCut.z)/1.5,0.,1.)*smoothstep(.10,.88,.60*wave(9,p,1.5*b)+.36*wave(11,p,1.2*b)+.13*wave(12,p,0.)+.10*wave(13,p,0.)); } // the same as deep() in terrain.js
 #endif
 `;
 
