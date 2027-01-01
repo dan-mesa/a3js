@@ -24,12 +24,12 @@ export const WAY = (() => { const p = at(-APART - 13, 6), to = ENDS[0].ring; ret
 // ---- how they fly -------------------------------------------------------------------
 // For each throw: how far it goes, how far the wind carries it sideways by the end, how high it climbs, and how many seconds he has to spare if he runs straight to it.
 const THROWS = [
-  { long: 30, bend: 0, high: 4.4, spare: 1.6 }, { long: 34, bend: 6, high: 4.6, spare: 0.7 }, { long: 38, bend: 10, high: 4.8, spare: 0 }, { long: 42, bend: 14, high: 5.0, spare: 0.7 },
-  { long: 46, bend: 17, high: 5.2, spare: 0.45 }, { long: 50, bend: 20, high: 5.5, spare: 0.2 }, { long: 54, bend: 23, high: 5.8, spare: 0.15 }, { long: 58, bend: 26, high: 6.2, spare: 0 },
+  { long: 30, bend: 0, high: 3.0, spare: 1.2 }, { long: 34, bend: 6, high: 3.5, spare: 1.0 }, { long: 38, bend: 10, high: 4.0, spare: 0.8 }, { long: 42, bend: 14, high: 4.4, spare: 0.6 },
+  { long: 46, bend: 17, high: 4.8, spare: 0.45 }, { long: 50, bend: 20, high: 5.2, spare: 0.3 }, { long: 54, bend: 23, high: 5.6, spare: 0.2 }, { long: 58, bend: 26, high: 6.0, spare: 0.1 },
 ];
 export const COUNT = THROWS.length;
 const FROM = 1.5, CLIMB = 0.36, SINK = 1.35;                          // the height it leaves the thrower at, the share of the flight spent climbing, and how it settles: more than 1 and it floats at the end
-const SLOWS = 0.42, MEET = 1.2;                                       // how much speed it loses, and the height at which a leap meets it
+const SLOWS = 2.4, MEET = 1.2;                                       // how quickly it loses speed (it goes off far faster than he can, so that it stays ahead of him and in the picture), and the height at which a leap meets it
 const LEAP = 0.44, REACH = { flat: 0.60, up: 0.30 }, LOW = { flat: 0.46, up: 0.22 };   // seconds from a press to the top of a leap, and how near his mouth must come: in the air, and with his feet on the ground
 
 // ---- the rules ------------------------------------------------------------------------
@@ -37,7 +37,7 @@ const METRE = 5, HIGH = 150, MOST = 5;                                // points 
 export const ROSETTES = [['Gold', 8000], ['Silver', 4000], ['Bronze', 0]];
 const MOUTH = new THREE.Vector3(...headToWorld([0, -0.03, 0.10])), held = new THREE.Vector3();
 
-const gone = (u) => (u - SLOWS * u * u) / (1 - SLOWS), blown = (u) => u ** 3;      // how much of the way, and of the wind's push, is behind it
+const gone = (u) => (1 - Math.exp(-SLOWS * u)) / (1 - Math.exp(-SLOWS)), blown = (u) => u ** 3;      // how much of the way, and of the wind's push, is behind it
 // One flight, as a function of time. `wind` is in metres a second.
 function flight(end, { long, bend, high, spare }, wind) {
   const meet = 1 - (1 - CLIMB) * (MEET / high) ** (1 / SINK), T = ((long - FRONT) / PACE.run + 0.9 + spare) / meet; let to = null;
@@ -61,7 +61,7 @@ export class Throw {
   get from() { return ENDS[this.side]; }
   get next() { return THROWS[min(this.tally.n, COUNT - 1)]; }
   // How far up the lens should look to keep the disc in the picture.
-  get sky() { const d = this.disc, h = this.him; return !h || this.mode !== 'fly' ? 0 : clamp((atan2(d.y - h.Y, hypot(d.x - h.x, d.z - h.z) + 3.5) - 0.12) / 0.18, 0, 1.7); }
+  get sky() { const d = this.disc, h = this.him; return !h || this.mode !== 'fly' ? 0 : clamp((atan2(d.y - h.Y, hypot(d.x - h.x, d.z - h.z) + 3.5) - 0.12) / 0.18, 0, 2.3); }
 
   block(x, z, r) {
     let out = this.trees(x, z, r); const take = (w) => { if (w && (!out || w.gap > out.gap)) out = w; }; if (!this.on) return out; take(walls(WAY, x, z, r));
