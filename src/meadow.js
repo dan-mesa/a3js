@@ -111,6 +111,8 @@ export class Meadow {
     else if (e.type === 'patter' && d < 22) this.#play('step', { gain: 0.5 * e.gain * clamp(3.5 / d, 0, 1), pan, dull, rate: 1.25 + random() * 0.3 });
     else if (e.type === 'bolt' || e.type === 'jink' || e.type === 'under') { if (d < 30) this.#play('brush', { gain: 0.45 * clamp(5 / d, 0.05, 1), pan, dull, rate: e.type === 'under' ? 0.8 : 1.2 }); }
     else if (e.type === 'caught') (e.coat === 'brown' ? [7, 12] : [7, 12, 16, 19]).forEach((n, i) => this.#play('chime', { gain: 0.6, echo: 0.35, pan: pan * 0.4, rate: note(n), when: i * 0.09 }));
+    else if (e.type === 'claw') this.#play('brush', { gain: 0.55, echo: 0.03, pan: pan * 0.5, rate: 1.5 + random() * 0.3 });                                                              // digging, and what he dug up
+    else if (e.type === 'dug') (e.fresh ? [0, 4, 7, 12, 16] : [4, 7, 12]).forEach((n, i) => this.#play('chime', { gain: 0.65, echo: 0.35, pan: pan * 0.4, rate: note(n), when: i * 0.10 }));
     else if (e.type === 'hoof' && d < 18) this.#play('pound', { gain: 0.34 * e.gain * clamp(3.2 / d, 0, 1), pan, dull, rate: 0.86 + random() * 0.2 });
     else if (e.type === 'home') { const n = LADDER[LADDER.length - 1 - e.left] ?? 0; this.#play('chime', { gain: 0.85, echo: 0.35, pan: pan * 0.4, rate: note(n) }); if (e.times > 1) this.#play('chime', { gain: 0.5, echo: 0.3, pan: pan * 0.4, rate: note(n + 7), when: 0.10 }); }
   }

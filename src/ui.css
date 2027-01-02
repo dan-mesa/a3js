@@ -160,6 +160,14 @@ svg { fill: currentColor; display: block; }
 .pause::backdrop { background: rgb(22 26 14 / 0.42); }
 .pause h2 { margin-top: 0; }
 .reminder { font-size: 14.5px; }
+.pause h3 { margin: 14px 0 8px; font-size: 14.5px; }
+.shelf { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.shelf li { display: grid; justify-items: center; gap: 1px; padding: 6px 2px 4px; border-radius: 9px; background: rgb(32 48 15 / 0.08); }
+.shelf svg { width: 27px; height: 27px; }
+.shelf .white svg { filter: drop-shadow(0 0 1px rgb(32 48 15 / 0.9)); }
+.shelf .unfound svg { color: rgb(32 48 15 / 0.22) !important; }
+.shelf b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.shelf .unfound b { opacity: 0.55; }
 .reminder p { line-height: 1.5; text-wrap: pretty; }
 .reminder kbd { display: inline-block; padding: 2px 6px; margin-right: 2px; border-radius: 5px; font: inherit; font-size: 13px; line-height: 1.1; background: rgb(32 48 15 / 0.1); }
 .options { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }

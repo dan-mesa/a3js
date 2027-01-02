@@ -17,7 +17,7 @@ const { clamp, smoothstep } = THREE.MathUtils, { sin, cos, exp, PI } = Math, V =
 // ---- scent ------------------------------------------------------------------
 // A wisp is a ribbon laid along the band of scent and carried down it. They fill a stretch of the band about him, and come round again from the other end of it.
 const WISPS = 340, SPAN = 44, SPEED = 2.3;
-function wisps() {
+export function wisps() {
   const n = 12, pos = [], idx = []; for (let i = 0; i <= n; i++) pos.push(i / n, -1, 0, i / n, 1, 0); for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const g = new THREE.InstancedBufferGeometry(), luck = new Float32Array(WISPS * 4).map(() => Math.random()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.setAttribute('aLuck', new THREE.InstancedBufferAttribute(luck, 4)); g.instanceCount = WISPS;
   const u = { uFrom: { value: V() }, uHim: { value: V() }, uBand: { value: V() }, uGlow: { value: 0 } };       // where the scent comes from, and its luck; where he is, and how far off he can make it out; the time, and how far down the wind he is
