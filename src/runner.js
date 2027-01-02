@@ -57,7 +57,7 @@ export class Runner {
   place(x, z, heading) {
     Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z) });
     // What a game may ask of him, each 0 to 1: his nose to the ground, how keen he is (it shows in his tail), something held in his mouth, and a bite on it; and how low he goes, to creep.
-    Object.assign(this, { low: 0, nose: 0, keen: 0, hold: 0, bite: 0, whiff: 9 });
+    Object.assign(this, { low: 0, dig: 0, nose: 0, keen: 0, hold: 0, bite: 0, whiff: 9 });
     this.prints = []; this.falls = footfalls(0, []); this.order = []; this.paws = LEG_NAMES.map(() => pawState()); this.events = [];
     this.smooth = new Spring(2.6, 1, CONTROLS.length); CONTROLS.forEach((k, i) => { this.smooth.x[i] = S[k]; });
     this.head = new Spring(1.4, 0.92, 2); this.tail = new Spring(1.9, 0.42, 2); this.push = new Spring(2.6, 1); this.dip = new Spring(2.7, 0.5, 2); this.coat = new Coat();
@@ -168,6 +168,8 @@ export class Runner {
     this.whiff += dt; if (this.nose) { const n = this.nose, P = POSTURES.sniff; for (const q of ['cy', 'cz', 'cp', 'np', 'nl', 'hdp']) c[q] = lerp(c[q], P[q], n); const dab = Math.sin(Math.PI * clamp(this.whiff / 0.13, 0, 1)) * Math.min(1, n * 2); c.np -= 0.03 * dab; c.hdp -= 0.07 * dab; c.nw += 0.16 * n * Math.sin(this.t * 2.3) * (1 - this.hold); c.hdw += 0.10 * n * Math.sin(this.t * 2.3 - 0.5) * (1 - this.hold); }
     // Creeping: shoulders and hips sunk, head held out low and level, tail down.
     if (this.low) { const n = this.low * (1 - this.airy) * (1 - 0.7 * this.nose); c.cy -= 0.070 * n; c.hy -= 0.052 * n; c.np += 0.34 * n; c.nl += 0.05 * n; c.hdp -= 0.02 * n; c.tl -= 0.45 * n; c.cz += 0.012 * n; }
+    // Digging: down in front and up behind, his head over the hole, and rocking with each stroke of his paws.
+    if (this.dig) { const n = this.dig, r = Math.sin(this.t * TAU * 4.3); c.cy -= (0.085 + 0.010 * r) * n; c.cz += 0.020 * n; c.hy += 0.012 * n; c.cr += 0.07 * Math.sin(this.t * TAU * 2.15) * n; c.pr += 0.05 * Math.sin(this.t * TAU * 2.15 + 0.6) * n; c.hdp += 0.10 * n; c.hdw += 0.10 * n * Math.sin(this.t * TAU * 2.15); }
     // The land under each end of him.
     const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.slope(this.x + sx * mid, this.z + sz * mid);
     const fore = 0.10 * SIZE, aft = -0.27 * SIZE;
@@ -197,6 +199,8 @@ export class Runner {
     this.pose.tailWave = [0, 1, 2, 3, 4].map((i) => [0.20, 0.24, 0.26, 0.24, 0.20][i] * wag * Math.sin(K.wag * TAU - i * 0.55) + drag * [0.2, 0.25, 0.3, 0.3, 0.3][i] + w * 0.03 * Math.sin(ph - i * 0.5) + 0.012 * Math.sin(this.t * 0.9 + i));
     c.tl += bob; c.pw += wag * 0.075 * Math.sin(K.wag * TAU + 0.7) * (1 - w); c.hx += wag * 0.006 * Math.sin(K.wag * TAU + 0.7) * (1 - w);
 
+    // His forepaws take turns to reach out, rake the earth back under him and come forward again.
+    if (this.dig) for (let i = 0; i < 2; i++) { const P = this.paws[i], u = frac(this.t * 2.15 + i * 0.5), down = u < 0.45, k = down ? soft(u / 0.45) : soft((u - 0.45) / 0.55), ahead = (down ? lerp(0.13, -0.07, k) : lerp(-0.07, 0.13, k)) * SIZE * this.dig, up = (down ? -0.02 : 0.10 * Math.sin(Math.PI * k)) * SIZE * this.dig; P.pos.x += Math.sin(this.heading) * ahead; P.pos.z += Math.cos(this.heading) * ahead; P.pos.y += up; P.curl = lerp(P.curl, down ? 0.1 : 0.7 * Math.sin(Math.PI * k), this.dig); P.pitch = lerp(P.pitch, down ? lerp(-0.1, 0.5, k) : 0.5 * (1 - k), this.dig); }
     solveBody(c, { x: this.x, y: this.Y, z: this.z, heading: this.heading }, this.paws, this.pose);
     const perk = 0.08 * (1 - w) + 0.05 * k * (1 - r), aim = lerp(0.2 * (1 - w), -0.75, r); this.coat.step(this.pose, this.heading, [perk, perk], [aim, aim], dt);
     if ((K.blink -= dt) < 0) { K.blinkAt = this.t; K.blink = 1.6 + Math.random() * 3.2; }

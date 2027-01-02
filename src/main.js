@@ -10,6 +10,7 @@ import { createGame } from './game.js';
 import { renderSound, Player } from './sound.js';
 import { Meadow } from './meadow.js';
 import { createTally } from './tally.js';
+import { shelf } from './shelf.js';
 import { GAMES } from './games.js';
 import { createChooser } from './chooser.js';
 import { height } from './field.js';
@@ -117,7 +118,7 @@ function endGame() { game.end(); gaming = null; ui.remove('gaming', 'prompt'); t
 // Pausing stops the clock, the dog, the picture and the sound, and nothing is lost: a round ends only by choosing to from here. The page does it by itself if the player goes elsewhere.
 function halt() {
   if (mode !== 'game' || halted || onDark) return; halted = true; game.release(); game.events = []; if (meadow) sound.ctx.suspend(); ui.add('halted');
-  $('reminder').innerHTML = gaming ? `<p>${GAMES[gaming].brief}</p>` : $('hint').innerHTML; $('afresh').hidden = !gaming; $('away-to').textContent = gaming ? 'Back to the meadow' : 'Leave the game'; $('pause').showModal(); $('pause').scrollTop = 0;
+  $('reminder').innerHTML = gaming ? `<p>${GAMES[gaming].brief}</p>` : $('hint').innerHTML; $('finds').innerHTML = gaming ? '' : shelf(); $('afresh').hidden = !gaming; $('away-to').textContent = gaming ? 'Back to the meadow' : 'Leave the game'; $('pause').showModal(); $('pause').scrollTop = 0;
 }
 function unhalt() { halted = false; ui.remove('halted'); if (meadow && !document.hidden) sound.ctx.resume(); }
 function resume() { if (!halted || onDark) return; $('pause').close(); unhalt(); listen(); }

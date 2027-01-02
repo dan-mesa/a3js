@@ -2,10 +2,9 @@
 // the game's `keep` (games.js) and the dog's id. Some browsers refuse to keep anything; then the scores are forgotten, and the rosettes hang until the page is closed.
 import { GAMES } from './games.js';
 import { DOG } from './anatomy.js';
+import { his } from './finds.js';
 
 const TIERS = ['', 'Bronze', 'Silver', 'Gold'], hung = {};
-// Where something of his own is kept: his('dog-in-a-field.bones') is 'dog-in-a-field.bones.wolfie' while Wolfie is on.
-export const his = (what) => `${what}.${DOG.id}`;
 // Before there were prizes for each dog there was one set, kept without a name. Those are Arlo's, and stay where they are.
 const place = (kind) => (DOG.id === 'arlo' ? kind.keep : his(kind.keep));
 const recall = (at) => { try { return JSON.parse(localStorage.getItem(at)); } catch { return null; } }, keep = (at, best) => { try { localStorage.setItem(at, JSON.stringify(best)); } catch {} };
