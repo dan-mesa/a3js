@@ -1,0 +1,306 @@
+{
+ "scale": 1,
+ "buffers": {
+  "body.pos": {
+   "offset": 0,
+   "count": 38745,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "body.nrm": {
+   "offset": 154980,
+   "count": 51660,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "body.col": {
+   "offset": 206640,
+   "count": 51660,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "body.bone": {
+   "offset": 258300,
+   "count": 51660,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "body.wt": {
+   "offset": 309960,
+   "count": 51660,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "body.idx": {
+   "offset": 361620,
+   "count": 77484,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "head.pos": {
+   "offset": 671556,
+   "count": 92358,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "head.nrm": {
+   "offset": 1040988,
+   "count": 123144,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "head.col": {
+   "offset": 1164132,
+   "count": 123144,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "head.bone": {
+   "offset": 1287276,
+   "count": 123144,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "head.wt": {
+   "offset": 1410420,
+   "count": 123144,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "head.idx": {
+   "offset": 1533564,
+   "count": 184824,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "tongue.pos": {
+   "offset": 2272860,
+   "count": 7011,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "tongue.nrm": {
+   "offset": 2300904,
+   "count": 9348,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "tongue.col": {
+   "offset": 2310252,
+   "count": 9348,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "tongue.bone": {
+   "offset": 2319600,
+   "count": 9348,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "tongue.wt": {
+   "offset": 2328948,
+   "count": 9348,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "tongue.idx": {
+   "offset": 2338296,
+   "count": 13440,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "teeth.pos": {
+   "offset": 2392056,
+   "count": 29421,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "teeth.nrm": {
+   "offset": 2509740,
+   "count": 39228,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "teeth.col": {
+   "offset": 2548968,
+   "count": 39228,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "teeth.bone": {
+   "offset": 2588196,
+   "count": 39228,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "teeth.wt": {
+   "offset": 2627424,
+   "count": 39228,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "teeth.idx": {
+   "offset": 2666652,
+   "count": 58308,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "nose.pos": {
+   "offset": 2899884,
+   "count": 24273,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "nose.nrm": {
+   "offset": 2996976,
+   "count": 32364,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "nose.col": {
+   "offset": 3029340,
+   "count": 32364,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "nose.bone": {
+   "offset": 3061704,
+   "count": 32364,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "nose.wt": {
+   "offset": 3094068,
+   "count": 32364,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "nose.idx": {
+   "offset": 3126432,
+   "count": 48540,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "earL.pos": {
+   "offset": 3320592,
+   "count": 1638,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "earL.nrm": {
+   "offset": 3327144,
+   "count": 2184,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "earL.col": {
+   "offset": 3329328,
+   "count": 2184,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "earL.bone": {
+   "offset": 3331512,
+   "count": 2184,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "earL.wt": {
+   "offset": 3333696,
+   "count": 2184,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "earL.idx": {
+   "offset": 3335880,
+   "count": 2880,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "earR.pos": {
+   "offset": 3347400,
+   "count": 1638,
+   "type": "Float32Array",
+   "size": 3
+  },
+  "earR.nrm": {
+   "offset": 3353952,
+   "count": 2184,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "earR.col": {
+   "offset": 3356136,
+   "count": 2184,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "earR.bone": {
+   "offset": 3358320,
+   "count": 2184,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "earR.wt": {
+   "offset": 3360504,
+   "count": 2184,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "earR.idx": {
+   "offset": 3362688,
+   "count": 2880,
+   "type": "Uint32Array",
+   "size": 1
+  },
+  "long.pts": {
+   "offset": 3374208,
+   "count": 2013168,
+   "type": "Int16Array",
+   "size": 4
+  },
+  "long.col": {
+   "offset": 7400544,
+   "count": 503292,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "long.nrm": {
+   "offset": 7903836,
+   "count": 503292,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "long.skin": {
+   "offset": 8407128,
+   "count": 1006584,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "short.pts": {
+   "offset": 9413712,
+   "count": 754832,
+   "type": "Int16Array",
+   "size": 4
+  },
+  "short.col": {
+   "offset": 10923376,
+   "count": 188708,
+   "type": "Uint8Array",
+   "size": 4
+  },
+  "short.nrm": {
+   "offset": 11112084,
+   "count": 188708,
+   "type": "Int8Array",
+   "size": 4
+  },
+  "short.skin": {
+   "offset": 11300792,
+   "count": 377416,
+   "type": "Uint8Array",
+   "size": 4
+  }
+ },
+ "segments": 6
+}

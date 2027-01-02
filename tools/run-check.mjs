@@ -1,6 +1,7 @@
 // Dev tool: drives the live dog through every gait and reports how far planted paws slide (mm), how far his legs are
 // overstretched (mm), and the largest jump any bone makes in a frame beyond his own travel (mm). Run: node tools/run-check.mjs
 globalThis.location = { search: '' };
+await import('./who.mjs');
 const THREE = await import('three'), { Runner, DT } = await import('../src/runner.js'), { height, slope } = await import('../src/terrain.js');
 const { BONE, BONES, LEG_NAMES, LEGS } = await import('../src/skeleton.js');
 const toe = LEG_NAMES.map((n) => { const j = LEGS[n].j, f = LEGS[n].front ? 4 : 3; return new THREE.Vector3(j[f][0], 0, j[f][2] + 0.048); });

@@ -2,6 +2,7 @@
 // The player here knows only what a person can see: where the geese are and the light that shows what they see. It looks ahead a second or two each way, keeps out of the light, and waits in
 // tall grass if there is no way on. It looks `slow` seconds late. `rush` runs straight in and out instead. Run: node tools/picnic-check.mjs [rounds] [slow] [rush|creep] [first round]
 globalThis.location = { search: '' };
+await import('./who.mjs');
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again. Before the imports: picnic.js takes its own copy of random
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep, LAWN, VIEW } = await import('../src/terrain.js'), { Picnic, WAY, COUNT, RAYS, CREEP } = await import('../src/picnic.js'), { spot } = await import('../src/hollow.js');
 const { sin, cos, hypot, atan2, abs, max, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));

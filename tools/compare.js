@@ -26,7 +26,7 @@ export async function show(key, mode = 'side', zoom = 1, shift = [0, 0]) {
   };
   scene.traverse((o) => { const u = o.material?.uniforms?.uPixel; if (u) u.value = 1 / (F * renderer.getPixelRatio()); });
   document.getElementById('cmp')?.remove();
-  const i = new Image(); i.src = `/reference-photos/${photo}.jpg`; await i.decode();
+  const i = new Image(); i.src = `/reference-photos/Arlo/${photo}.jpg`; await i.decode();
   const c = document.createElement('canvas'); c.id = 'cmp'; c.width = mode === 'side' ? vw / 2 : vw; c.height = vh;
   c.style.cssText = `position:fixed;left:0;top:0;z-index:9;${mode === 'blend' ? 'opacity:.5' : mode === 'wipe' ? 'clip-path:inset(0 50% 0 0)' : ''}`;
   c.getContext('2d').drawImage(i, paneX - cx * k, vh / 2 - cy * k, W * k, H * k); document.body.append(c);
@@ -38,7 +38,7 @@ export async function show(key, mode = 'side', zoom = 1, shift = [0, 0]) {
 // (cx, cy) is the centre and w the width of the crop, as fractions of the photo. Grid units are 1280 wide.
 export async function grid(name, cx, cy, w) {
   document.getElementById('cmp')?.remove();
-  const i = new Image(); i.src = `/reference-photos/${encodeURIComponent(name)}.jpg`; await i.decode();
+  const i = new Image(); i.src = `/reference-photos/Arlo/${encodeURIComponent(name)}.jpg`; await i.decode();
   const c = document.createElement('canvas'); c.id = 'cmp'; c.width = 1440; c.height = 860;
   c.style.cssText = 'position:fixed;left:0;top:0;width:1440px;height:860px;z-index:99'; document.body.append(c);
   const g = c.getContext('2d'), s = w * i.naturalWidth, h = (s * 860) / 1440, k = 1440 / 1280;

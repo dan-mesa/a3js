@@ -1,6 +1,7 @@
 // Dev tool: runs the show ring by itself, with the real rules and the real dog, and reports how each round went: seconds, points, rosette, and what was knocked or missed.
 // The player here goes where the arrow on the grass points (`lead` in ring.js) and jumps when he judges it right; `sloppy` is how far out he is, in seconds either way. Run: node tools/ring-check.mjs [rounds] [sloppy]
 globalThis.location = { search: '' };
+await import('./who.mjs');
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep } = await import('../src/terrain.js'), { Ring, RING, WAY, ROUTE, POLES, COUNT } = await import('../src/ring.js'), { within, spot } = await import('../src/hollow.js');
 const { sin, cos, hypot, atan2, sqrt, min, max, abs, sign, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), clamp = (x, a, b) => min(b, max(a, x));
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again

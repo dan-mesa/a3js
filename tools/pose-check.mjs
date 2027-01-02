@@ -1,11 +1,13 @@
 // Dev tool: poses his bare skin in Node, without a browser, to find out where a point of the sculpt ends up.
+import './who.mjs';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import * as body from '../src/body.js';
 import { Pose, applyPose, RIG } from '../src/rig.js';
 import { BONES } from '../src/skeleton.js';
+import { DOG } from '../src/anatomy.js';
 export { body, Pose, BONES, THREE };
-const root = new URL('../public/dog/', import.meta.url), man = JSON.parse(readFileSync(new URL('dog.json', root))).buffers, bin = readFileSync(new URL('dog.bin', root));
+const root = new URL('../public/dog/', import.meta.url), man = JSON.parse(readFileSync(new URL(`${DOG.id}.json`, root))).buffers, bin = readFileSync(new URL(`${DOG.id}.bin`, root));
 const T = { Float32Array, Uint8Array, Int8Array, Int16Array, Uint32Array };
 export const buffer = (n) => { const b = man[n], A = T[b.type]; return new A(bin.buffer.slice(bin.byteOffset + b.offset, bin.byteOffset + b.offset + b.count * A.BYTES_PER_ELEMENT)); };
 export function posture(name, tweak = {}) {

@@ -1,6 +1,7 @@
 // Dev tool: plays the long throw by itself, with the real rules and the real dog, and reports how each round went: points, rosette, and each throw (metres, how high he caught it, or a miss).
 // The player here goes where the arrow on the grass points (`lead` in throw.js) and leaps when the ring round the disc turns gold, up to `sloppy` seconds late. Run: node tools/throw-check.mjs [rounds] [sloppy] [flat: never leaps, or reads: knows from the start where the wind will take it]
 globalThis.location = { search: '' };
+await import('./who.mjs');
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep } = await import('../src/terrain.js'), { Throw, WAY, COUNT } = await import('../src/throw.js'), { spot } = await import('../src/hollow.js');
 const { sin, cos, hypot, atan2, abs, sign, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again

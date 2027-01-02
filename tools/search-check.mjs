@@ -2,6 +2,7 @@
 // The player here knows only what a person can see: how strong the scent is, which way the wind blows, and the wisps of scent within `reach` of him. Without any, it goes across the wind,
 // one way and then farther the other. It looks `slow` seconds late. Run: node tools/search-check.mjs [rounds] [slow]
 globalThis.location = { search: '' };
+await import('./who.mjs');
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep } = await import('../src/terrain.js'), { Search, WAY, WIND, FAR, THINGS, winding } = await import('../src/search.js'), { spot } = await import('../src/hollow.js');
 const { sin, cos, hypot, atan2, abs, sign, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again

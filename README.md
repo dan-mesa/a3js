@@ -1,24 +1,29 @@
 # Dog in a field
 
-A realtime three.js portrait of a red merle Australian Shepherd in a sunny field, with the camera orbiting him,
+A realtime three.js portrait of a dog in a sunny field, with the camera orbiting him,
 a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
+
+There are two dogs so far: Arlo, a red merle Australian Shepherd, and Wolfie, a big cream doodle with a silver saddle. The arrows at either side, the arrow keys, the dots, a swipe or a sideways scroll
+move along to the next one, and whoever is on the screen is who you watch and play as. The browser remembers who was last; `?dog=wolfie` opens on him.
 
 ```bash
 npm install
 npm run dev      # open the printed address
-npm run bake     # re-sculpt and re-groom the dog after editing bake/
+npm run bake     # re-sculpt and re-groom every dog after editing bake/; `npm run bake -- wolfie` does one
 npm run build    # static site in docs/, which GitHub Pages serves; commit it to publish
 ```
 
-- `bake/` builds the dog offline and writes `public/dog/`:
-  `sculpt.mjs` (body shape), `coat.mjs` (colours and markings), `groom.mjs` (every hair), `tongue.mjs` (his tongue).
-- `tools/sample-coat.mjs` reads his real head markings from `reference-photos/` into `bake/coat-map.bin` (macOS only;
+- `bake/` builds the dogs offline and writes `public/dog/<id>.json` and `.bin`. What they share is in `bake/` itself: `sculpt.mjs` (head, mouth and legs), `groom.mjs` (how hair grows, curls and gathers in locks),
+  `tongue.mjs`. What makes each who he is has a folder of its own, `bake/arlo/` and `bake/wolfie/`: `shape.mjs` (body, tail, nose), `coat.mjs` (colours and markings), `groom.mjs` (every hair, and his ears).
+- `src/dogs.js` lists the dogs, with how large each is and how his build differs from Arlo's. See [Another dog](#another-dog).
+- `src/chooser.js` is the line of dogs on the opening screen.
+- `tools/sample-coat.mjs` reads Arlo's real head markings from `reference-photos/Arlo/` into `bake/arlo/coat-map.bin` (macOS only;
   re-run it after changing the head shape). `tools/poses.json` holds the solved camera for each photo
   (`J`, the head-on one, set his face proportions, eye shape and the chocolate spot on his snout).
-- `tools/sample-body.mjs` does the same for his body, into `bake/body-map.bin` (re-run it after changing the body shape).
+- `tools/sample-body.mjs` does the same for his body, into `bake/arlo/body-map.bin` (re-run it after changing the body shape).
   He stands differently in every photo, so `tools/body-pins.json` pairs landmarks on the photo with landmarks on the model,
   and outlines anything in front of or behind him (harness, collar, the other dog) to leave out.
-- `tools/compare.js` shows him beside a photo from the same camera; usage is at the top of the file.
+- `tools/compare.js` shows Arlo beside a photo from the same camera; usage is at the top of the file.
 - `src/anatomy.js` holds the pose landmarks shared by the bake and the live rig.
   His mouth is sculpted open by `JAW.open`; markings and fur were measured with it shut, so `shut()` maps between the two.
   In the live rig, `SHUT` and `SEAL` in `src/rig.js` set how his mouth looks closed; closing it further hides his lower jaw.
@@ -32,6 +37,20 @@ npm run build    # static site in docs/, which GitHub Pages serves; commit it to
 Freeze a frame with `?a=<orbit degrees>&t=<seconds>`; inspect up close with
 `&cam=distance,height,targetX,targetY,targetZ,fov`.
 To match a reference photo, `&head=yaw,pitch,roll` poses his head and `&sun=azimuth,elevation` moves the light (degrees).
+
+## Another dog
+
+1. Give him an entry in `src/dogs.js`. The top of the file says what each number is. Wolfie's is a good one to copy for a dog built unlike Arlo.
+2. Make him a folder in `bake/`, named by his id, starting from a copy of `bake/wolfie/` for a long or curly coat or `bake/arlo/` for a smoother one, and work from his photos:
+   `shape.mjs` for his build, `coat.mjs` for his colours (the palette is `C`), `groom.mjs` for how long his hair is in each place, which way it lies and how much it curls.
+   They must export what those two do; `bake/make.mjs` says so if something is missing.
+3. Run `npm run bake -- <id>` and look at him with `?dog=<id>&a=20` or `dogScene.showPosture('sit', 0.6)` in the console. He appears on the opening screen, in the film and in every game by himself.
+
+Every dog is sculpted, posed and animated at Arlo's size, and `size` makes him as large as he is as the very last step. So postures, gaits, the film and the games fit them all: a dog who is larger by `SIZE` moves as Arlo would at a speed
+smaller by `SIZE`, in strides longer by `SIZE`, and the film's stage and cameras grow with him. Anything new that depends on how big he is should do the same. Numbers worked out from his build go in `whenDog(() => ...)` (`src/anatomy.js`),
+which runs again when another dog takes his place. Only one is ever drawn at a time.
+
+`src/anatomy.js` has two frames for his head. The measured face is Arlo's, which eyes, lips, teeth and tongue are written in; `stretch` takes a point of it to the dog's own, longer muzzle, `unstretch` brings one back, and `onFace` puts one in the world.
 
 ## How he moves
 
@@ -188,6 +207,8 @@ Each thing is worth 200 and the sausages 400, times one more for each in a row w
 - `low` in `src/runner.js` is how far he crouches.
 
 ## Checking
+
+Each of the checks below runs for Arlo. Put `DOG=wolfie` in front to run it for him.
 
 - `node tools/shoot.mjs out.jpg "?film&t=12"` saves a frame from headless Chrome while the dev server is running; it can also build contact sheets and click through the page.
 - `node tools/paw-check.mjs` measures how far planted paws slide, in millimetres.

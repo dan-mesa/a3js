@@ -1,4 +1,5 @@
 // Dev tool: measures how far planted paws drift, in millimetres, and which joints stretch. Run: node tools/paw-check.mjs
+import './who.mjs';
 import * as THREE from 'three';
 import { Actor, FPS } from '../src/actor.js';
 import { Pose, restPivot } from '../src/rig.js';
