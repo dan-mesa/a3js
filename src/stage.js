@@ -105,6 +105,7 @@ standAt();
 
 // ---- drawing ------------------------------------------------------------------
 let scale = 1;
+export let empty = true;             // whether the canvas has been emptied since the last frame was drawn, as changing its size does
 export function setLens(fov) {
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   U.uPixel.value = (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2))) / post.main.height;
@@ -115,7 +116,7 @@ export function resize() {
   renderer.setPixelRatio(dpr * cap * scale); renderer.setSize(w, h);
   const b = renderer.getDrawingBufferSize(new THREE.Vector2());
   post.setSize(b.x, b.y);
-  camera.aspect = w / h; camera.updateProjectionMatrix(); setLens(camera.fov);
+  camera.aspect = w / h; camera.updateProjectionMatrix(); setLens(camera.fov); empty = true;
 }
 addEventListener('resize', resize); resize();
 addEventListener('orientationchange', () => setTimeout(resize, 350));       // some phones report the old size until they have finished turning
@@ -137,7 +138,7 @@ export function render(t) {
   U.uShadowMap.value = blank;
   renderer.setRenderTarget(shadowRT); renderer.clear(); renderer.render(scene, sunCam);
   U.uShadowMap.value = shadowRT.depthTexture;
-  post.render(scene, camera, SUN_DIR, t);
+  post.render(scene, camera, SUN_DIR, t); empty = false;
 }
 
 // ---- resolution that adapts to hold the frame rate ------------------------
