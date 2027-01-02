@@ -107,6 +107,10 @@ export class Meadow {
     else if (e.type === 'slip' || e.type === 'missed' || e.type === 'away' || e.type === 'cold' || e.type === 'pecked') [3, 0].forEach((n, i) => this.#play('chime', { gain: 0.5, echo: 0.2, pan: pan * 0.4, rate: note(n - 12), when: i * 0.13 }));
     else if (e.type === 'pole') this.#play('chime', { gain: 0.34, echo: 0.15, pan, rate: note(LADDER[e.n] + 12) });
     else if (e.type === 'clear') { const n = LADDER[e.n] ?? 0; this.#play('chime', { gain: 0.8, echo: 0.35, pan: pan * 0.4, rate: note(n) }); if (e.neat) [7, 12].forEach((k, i) => this.#play('chime', { gain: 0.42, echo: 0.3, pan: pan * 0.4, rate: note(n + k), when: 0.07 * (i + 1) })); }
+    else if (e.type === 'thump') { this.#play('pound', { gain: 0.5 * clamp(5 / d, 0.08, 1), echo: 0.05, pan, dull, rate: 0.72 }); this.#play('pound', { gain: 0.38 * clamp(5 / d, 0.08, 1), echo: 0.05, pan, dull, rate: 0.78, when: 0.13 }); }                  // rabbits
+    else if (e.type === 'patter' && d < 22) this.#play('step', { gain: 0.5 * e.gain * clamp(3.5 / d, 0, 1), pan, dull, rate: 1.25 + random() * 0.3 });
+    else if (e.type === 'bolt' || e.type === 'jink' || e.type === 'under') { if (d < 30) this.#play('brush', { gain: 0.45 * clamp(5 / d, 0.05, 1), pan, dull, rate: e.type === 'under' ? 0.8 : 1.2 }); }
+    else if (e.type === 'caught') (e.coat === 'brown' ? [7, 12] : [7, 12, 16, 19]).forEach((n, i) => this.#play('chime', { gain: 0.6, echo: 0.35, pan: pan * 0.4, rate: note(n), when: i * 0.09 }));
     else if (e.type === 'hoof' && d < 18) this.#play('pound', { gain: 0.34 * e.gain * clamp(3.2 / d, 0, 1), pan, dull, rate: 0.86 + random() * 0.2 });
     else if (e.type === 'home') { const n = LADDER[LADDER.length - 1 - e.left] ?? 0; this.#play('chime', { gain: 0.85, echo: 0.35, pan: pan * 0.4, rate: note(n) }); if (e.times > 1) this.#play('chime', { gain: 0.5, echo: 0.3, pan: pan * 0.4, rate: note(n + 7), when: 0.10 }); }
   }

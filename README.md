@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a dog in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal at the far ends of its hollow logs. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with rabbits to chase and, at the far ends of its hollow logs, ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal. Press **Play the film** or **Play the game** under him.
 
 There are two dogs so far: Arlo, a red merle Australian Shepherd, and Wolfie, a big cream doodle with a silver saddle. The arrows at either side, the arrow keys, the dots, a swipe or a sideways scroll
 move along to the next one, and whoever is on the screen is who you watch and play as. The browser remembers who was last; `?dog=wolfie` opens on him.
@@ -52,6 +52,19 @@ smaller by `SIZE`, in strides longer by `SIZE`, and the film's stage and cameras
 which runs again when another dog takes his place. Only one is ever drawn at a time.
 
 `src/anatomy.js` has two frames for his head. The measured face is Arlo's, which eyes, lips, teeth and tongue are written in; `stretch` takes a point of it to the dog's own, longer muzzle, `unstretch` brings one back, and `onFace` puts one in the world.
+
+### What each is good at
+
+`skill` in `src/dogs.js` says what a dog is better or worse at than usual, and `best` says it in a few words on the opening screen. 1 is usual, and anything left out is 1.
+
+| | Arlo | Wolfie | What it changes |
+| --- | --- | --- | --- |
+| `turn` | 1 | 0.87 | how tightly he turns at a run (`src/runner.js`). Turning on the spot and at a walk hardly differ |
+| `herd` | 1.35 | 1 | sheep notice him from farther off, keep together as they run, and the black one dodges less (`src/herd.js`) |
+| `nose` | 1 | 1.4 | how far off he sees wisps of scent, and how faint a scent he can follow (`src/search.js`) |
+| `bark` | 1 | 1.4 | how loud it is, and how far off it sends a sheep (`src/runner.js`, `src/herd.js`) |
+
+Anything new that turns on one of these reads `DOG.skill` from `src/anatomy.js`. Speeds and jumps are the same for every dog, and so is what a rosette takes, so each game has to be winnable by all of them: after changing a number, run the [checks](#checking) for that dog.
 
 ## How he moves
 
@@ -109,6 +122,16 @@ The pause screen repeats what to do: the `#hint` text in the meadow, and a game'
   The dog reports what he does and when (`#say` in `src/runner.js`), and a take is played for each. Birds sing from real trees and move off if he comes close.
   `HIS`, `BREATH` and `BIRDS` set how loud everything is; wind, leaves and rushing air are in `#steer`.
 
+### Rabbits
+
+Rabbits graze in the open meadow, past the tall grass he sets out from, and all over the rest of it. They sit up when he comes near and bolt for a burrow when he comes nearer: sooner the faster he comes, and later if he walks up to them or comes through tall grass.
+Only a sprint is quicker than they are, and they jink when he is close behind. Touching one with his nose catches it: it leaps in the air and is let go. Most are brown. Black ones are quicker, and the rare white ones quicker still.
+They show on the round map as dots in their own colours, and how many he has caught is under it, kept for each dog by the browser.
+
+- `src/warren.js` is where they live and what goes on in their heads, and draws nothing. `COATS` is how common and how fast each kind is, `FLIGHT` how near he can come, `TIRES` and `TIRED` how they slow in a long chase, `JINK` how they dodge, and `CELL` and `OUT` how far apart warrens and their burrows are.
+- `src/rabbits.js` draws them and their burrows. `LEVELS` sets how far off each is drawn more simply. They cast shadows only while one is within 30 metres, and nothing is worked out for any farther off than `LIVE`.
+- `src/finds.js` keeps what he has found in the meadow. Anything else there is to find can use it: `note(what, kind)` adds one, and `found(what)` says how many.
+
 ### The hollow logs
 
 Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite, the long throw, Lost Bramble or the picnic. Running back through it returns him to
@@ -118,14 +141,14 @@ He sets out from the middle of a circle of logs, one for each game, 50 metres aw
 Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass in the corner shows each game's picture where its nearest log lies
 and says how far it is, a kite in the shape of a sheep, a hurdle, a diamond, a disc or a ram flies over each, and bleating, barking, flapping or squeaking can be heard from inside when he is close.
 
-The best rosette he has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
+The best rosette the dog has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
 
 - `src/hollow.js` is where they lie, what their walls stop, and how much light gets in; it draws nothing. `CIRCLE` is the ones around `OPEN`, where the game begins. `CELL` sets how far apart the rest are, `LEADS` which games they lead to, and `fits` what ground will do.
   `ROUND` in `src/terrain.js` is the size of the circle, its paths (`snake`) and its clearings (`beyond`, which `deep` reads in JavaScript and in the shaders). When a game is added, set its `n` to match
   and choose `turn` again so that the logs lie along their slopes and not across them: for six, 3.40 does best.
   Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
 - `src/log.js` draws the log at three levels of detail, its ivy and signposts, and the kite, which flies higher and larger the farther off he is.
-- `src/prizes.js` keeps the best round and the best rosette of each game in the browser. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
+- `src/prizes.js` keeps each dog's best round and best rosette of each game in the browser, under his id. Arlo's are under the names used before there was a second dog, so nothing won then is lost. `his` names a place to keep anything else that is a dog's own. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
 - `src/games.js` lists the games: the rules and scenery of each, its name, and what it puts on the screen. The top of the file says what a new one needs.
 - In `src/game.js`, `mindLog` notices him going in, `led` walks him through while the camera waits outside, and `emerge` brings him out at the other end.
 
@@ -186,7 +209,7 @@ They run from him, so he has to get behind them. When a sheep is between him and
 The round map shows the flags, the strays, the log and which way he faces, and a marker over the flags turns gold when a sheep is lined up.
 
 A ewe is worth 100, a lamb 150 and the black sheep, which strays farthest and dodges, 300. Each one that comes home within 10 seconds of the last multiplies its points, up to ×5,
-so gathering a few first beats fetching them singly. Good barks and time to spare add a little. The best score is kept in the browser.
+so gathering a few first beats fetching them singly. Good barks and time to spare add a little. Each dog's best score is kept in the browser.
 
 - `src/herd.js` is the rules and the sheep's wits, and draws nothing: `START` and `FOLD` are where he sets out and where home is, `KINDS` and `FLOCK` who strays, `TOGETHER` and `MOST` the multiplier, `PAR` the time to beat and `ROSETTES` the scores for each prize.
   He slows behind a sheep (`pace`) so as not to run it over, and one that is chased far off doubles back.
@@ -229,6 +252,7 @@ Each of the checks below runs for Arlo. Put `DOG=wolfie` in front to run it for 
 - `node tools/shoot.mjs out.jpg "?film&t=12"` saves a frame from headless Chrome while the dev server is running; it can also build contact sheets and click through the page.
 - `node tools/paw-check.mjs` measures how far planted paws slide, in millimetres.
 - `node tools/run-check.mjs` drives the live dog through every gait, on the flat, on hills and in tall grass, and reports how far planted paws slide, how far his legs overstretch, and the sharpest jolt.
+- `node tools/rabbit-check.mjs 60 0.25 rush` chases 60 rabbits with a simple player who steers 0.25 seconds late, and prints how many it caught. Put `stalk` for one who walks up to them first, or `run` for one who never sprints, who should catch none. Run it after changing anything in `src/warren.js` or how he moves.
 - `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.
 - `node tools/ring-check.mjs 12 0.12` runs 12 rounds of the show ring with a simple player whose jumps are up to 0.12 seconds out, and prints the same. Run it after changing anything in `src/ring.js`.
 - `node tools/chase-check.mjs 16 0.3` chases the kite 16 times with a simple player who leaps up to 0.3 seconds after the ring turns gold, and prints the same. Run it after changing anything in `src/chase.js`.
