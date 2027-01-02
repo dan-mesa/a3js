@@ -14,9 +14,12 @@ const tier = (kind, was) => (was ? Math.max(0, TIERS.indexOf(was.rosette ?? kind
 // The rosette that hangs on a game's signposts: 0 for none, then 1, 2 and 3 for bronze, silver and gold. Cheap enough to ask every frame.
 export const rosette = (name) => (GAMES[name] ? ((hung[DOG.id] ??= {})[name] ??= tier(GAMES[name], recall(place(GAMES[name])))) : 0);
 
+// His best round of a game, if he has finished one: { score, time, rosette }.
+export const best = (name) => recall(place(GAMES[name]));
+
 // Notes a finished round. Returns his best round before it, if any, whether this one beat it, and whether it won a better rosette than the one that hung there.
 export function award(name, { score, time, rosette: won }) {
-  const kind = GAMES[name], at = place(kind), was = recall(at), best = !was || score > was.score, had = Math.max(rosette(name), tier(kind, was)), now = Math.max(had, TIERS.indexOf(won));
-  hung[DOG.id][name] = now; if (best || now > had) keep(at, { ...(best ? { score, time } : was), rosette: TIERS[now] });
-  return { was, best, better: now > had };
+  const kind = GAMES[name], at = place(kind), was = recall(at), better = !was || score > was.score, had = Math.max(rosette(name), tier(kind, was)), now = Math.max(had, TIERS.indexOf(won));
+  hung[DOG.id][name] = now; if (better || now > had) keep(at, { ...(better ? { score, time } : was), rosette: TIERS[now] });
+  return { was, best: better, better: now > had };
 }

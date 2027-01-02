@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a dog in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with rabbits to chase, things to dig up and, at the far ends of its hollow logs, ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with a brook, a gorge and a tor to climb about in, butterflies to leap for, rabbits to chase, things to dig up and, at the far ends of its hollow logs, ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal. Press **Play the film** or **Play the game** under him.
 
 There are two dogs so far: Arlo, a red merle Australian Shepherd, and Wolfie, a big cream doodle with a silver saddle. The arrows at either side, the arrow keys, the dots, a swipe or a sideways scroll
 move along to the next one, and whoever is on the screen is who you watch and play as. The browser remembers who was last; `?dog=wolfie` opens on him.
@@ -93,15 +93,16 @@ const performance = a.record(a.t, { toy });   // performance.show(seconds, pose)
 
 ## The game
 
-W A S D or the arrow keys move him, space jumps, dragging the mouse looks around, `m` mutes, escape or `p` pauses. Holding forward takes him from a walk to a trot to a run.
-In the meadow, holding shift as well makes him sprint. Inside a game shift does only what that game says, which so far is to run in the picnic.
-On a touch screen a stick appears under the first finger down: push up to go, on past its ring to sprint in the meadow (the ring turns gold), sideways to turn, down to back up. A quick tap or the button jumps, and a second finger
+W A S D or the arrow keys move him, space jumps, dragging the mouse looks around, `m` mutes, escape or `p` pauses, and `j` opens the journal. Holding forward takes him from a walk to a trot to a run.
+In the meadow, holding shift as well makes him sprint, and holding space makes him leap higher and farther than a tap does. Inside a game shift does only what that game says, which so far is to run in the picnic.
+On a touch screen a stick appears under the first finger down: push up to go, on past its ring to sprint in the meadow (the ring turns gold), sideways to turn, down to back up. A quick tap or the button jumps, higher if the button is held, and a second finger
 looks around him. Held sideways, the left half steers and the right half looks. `?game` opens it directly.
+A game controller works too (`src/pad.js`): left stick to go, right stick to look, A to jump, a trigger to sprint and Start for the journal.
 
 To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and open the Network address it prints.
 
 Pausing stops the clock, the dog and the sound, and nothing is lost until the player picks **Start again** or **Back to the meadow**. It also happens by itself when the page is hidden, or when another window comes in front during a round.
-The pause screen repeats what to do: the `#hint` text in the meadow, and a game's `brief` from `src/games.js` in a round. `halt` and `resume` in `src/main.js` do it.
+`halt` and `resume` in `src/main.js` do it. What is on the screen meanwhile is [the journal](#the-journal-and-the-screen).
 
 - `src/runner.js` is the dog under live control: `PACE` sets his speeds, `TROT_AFTER` and `RUN_AFTER` how long forward is held before he changes gait,
   `RUN_LAND` the order his feet land in at a gallop, and `LEAP` the shape of a jump. It shares his bones, leg solver and springs with the film.
@@ -122,6 +123,39 @@ The pause screen repeats what to do: the `#hint` text in the meadow, and a game'
   The dog reports what he does and when (`#say` in `src/runner.js`), and a take is played for each. Birds sing from real trees and move off if he comes close.
   `HIS`, `BREATH` and `BIRDS` set how loud everything is; wind, leaves and rushing air are in `#steer`.
 
+### The land round the start
+
+Past the circle of logs the land has been shaped by hand, 512 metres across, and everything in it is there to be climbed, leapt or swum. A brook falls from a spring to **Heron Mere**, where broken columns lead out to an island. It cuts a gorge through the ridge beyond,
+which can be jumped at **The Leap**, crossed on a fallen trunk, or walked along the bottom, and ends in **Sinking Marsh**. **Hob’s Tor** has a path round it and a pile of boulders on top, up which each step is a harder jump than the last. Between them are **The Spout**, **The Nine Stones**, **The Old Fold**,
+**Haymaker’s Field**, whose bales bounce him, and **The Fallen Giant**. Trodden trails lead off to them. His name for a place comes up when he first gets there, and the map in the journal fills in as he goes. Past all that, outcrops of boulders, columns and logs lie all over the endless meadow.
+
+- `src/vale.js` is the shape of it and its water, and draws nothing. It is worked out once into a map, half a metre to the square, that JavaScript and the shaders read alike (`lie`, `covered`). `PLACES` are the named ones: to add one, give it a line there and it is on the map, the compass and the count by itself.
+- `src/stones.js` is everything he can stand on or bump into, and draws nothing. Each is a shape with a top (`topOf`). `STEP` is how high he walks up without jumping, `under` what he would be standing on, `stop` what is in his way, and `free` whether a spot is clear for something else. Those round the start are placed by hand, and `outcrops` scatters the rest as a function of place.
+- `src/crag.js` draws them, bent to shape on the GPU by the same sums `topOf` uses, so his paws come down on what is seen. The look of rock is `stone` in `src/field.js`, shared with the steep ground, so cliffs and boulders match; its grain fades with distance (`closeUp`) or it would shimmer.
+- `src/brook.js` draws the water, with rings from his paws. `src/spray.js` is whatever his feet throw up: water, grass, dust or hay.
+- In `src/runner.js`, `LIFT` is how much higher he goes while the button is held, and `CATCH` how far short of a ledge he may fall and still get his forepaws over it and scramble up. He may jump for `LATE` seconds after running off an edge, and a press just before he lands still counts.
+  Past `FLOAT` of his height he swims. Water darkens his coat and draws it into locks as high as it came up him (`uWet` in `src/rig.js`), until he shakes it off.
+- None of this is so inside a game, where the ground is as it was and a tap is a whole jump, so a round plays as it always has.
+- When one way of moving gives way to another, as when he lands or starts to swim, `#ease` in `src/runner.js` carries the difference over and lets it die away in a tenth of a second. Anything new he does gets that for nothing. `tools/smooth-check.mjs` watches for what slips through.
+- The camera keeps clear of rocks, banks and water (`clearView` in `src/game.js`), and dips when he lands hard. **Steady camera** in the settings turns that off, and starts turned on for anyone whose system asks for less motion.
+
+### Butterflies
+
+There are 23 round the start, each over something to climb or leap from and a little higher than he can reach without jumping. Once met, it dances round him and flies away for good. Every wild outcrop has one more, and the rarest kind is only found there.
+`src/flutter.js` has the rules and draws them: `OVER` and `LEAPS` are where they are, and `UP` how high above what he stands on.
+
+### The journal and the screen
+
+Out in the meadow there is a compass, a button to pause, and nothing else unless it is of use. `src/ribbon.js` is the compass: gold for logs, pale for named places, a question mark for one not found yet, and whatever is nearest the middle is named.
+`src/hints.js` tells a new player one short thing at a time, when it would help, and never again once he has done it. `LESSONS` is the list.
+
+Pausing opens the journal: a map, what he has found, and the settings. In a round its first page says what to do instead. Pressing the map puts up a flag, and the compass points to it.
+
+- `src/journal.js` is the journal. Each page is a `<section>` in `index.html`; to add one, write it there and give it a line in `PAGES`.
+- `src/atlas.js` is where he has been and which places he has found, kept for each dog.
+- `src/settings.js` is what the player has chosen. To add a setting, give it a line in `FIRST` and a control in `src/journal.js`; anything that cares is told by `onSetting`.
+- Colours, sizes, corners and shadows are named once at the top of `src/ui.css`. Use those names and a new screen matches the rest.
+
 ### The time of day
 
 A day in the meadow takes 18 minutes. It begins in the morning whenever the page is opened. The sun climbs and crosses the sky, the evening turns gold and then red, a moon comes up with stars, fireflies and crickets, and it gets light again over mist. Birds are quiet by night. Time stops inside a game, so a round is played in one light from start to finish.
@@ -135,7 +169,7 @@ A day in the meadow takes 18 minutes. It begins in the morning whenever the page
 
 Rabbits graze in the open meadow, past the tall grass he sets out from, and all over the rest of it. They sit up when he comes near and bolt for a burrow when he comes nearer: sooner the faster he comes, and later if he walks up to them or comes through tall grass.
 Only a sprint is quicker than they are, and they jink when he is close behind. Touching one with his nose catches it: it leaps in the air and is let go. Most are brown. Black ones are quicker, and the rare white ones quicker still.
-They show on the round map as dots in their own colours, and how many he has caught is under it, kept for each dog by the browser.
+They show on the compass as dots in their own colours, and how many he has caught is in the journal, kept for each dog by the browser.
 
 - `src/warren.js` is where they live and what goes on in their heads, and draws nothing. `COATS` is how common and how fast each kind is, `FLIGHT` how near he can come, `TIRES` and `TIRED` how they slow in a long chase, `JINK` how they dodge, and `CELL` and `OUT` how far apart warrens and their burrows are.
 - `src/rabbits.js` draws them and their burrows. `LEVELS` sets how far off each is drawn more simply. They cast shadows only while one is within 30 metres, and nothing is worked out for any farther off than `LIVE`.
@@ -144,11 +178,11 @@ They show on the round map as dots in their own colours, and how many he has cau
 ### Buried things
 
 Things lie buried all over the open meadow, the first of them beside the first log he faces. When he comes within reach of one's scent, blue wisps show the way to it, as they do in Lost Bramble. Brought near at less than a sprint he slows, digs by himself and comes up with what was there: usually a bone, and sometimes a lost ball, a horseshoe, an old boot, a golden key or, rarely, a crown.
-The hole stays, and nothing is ever found in the same place twice. Wolfie, with the better nose, picks up a scent from farther off. How many he has dug up is under the map, and the pause screen shows one of everything he has found, rabbits too, and a shadow for each he has yet to.
+The hole stays, and nothing is ever found in the same place twice. Wolfie, with the better nose, picks up a scent from farther off. The journal shows how many he has dug up and one of everything he has found, rabbits and butterflies too, with a shadow for each he has yet to.
 
 - `src/bury.js` is where they lie, their scent and the digging, and draws nothing. `THINGS` is what there is and how common, `CELL` how far apart, `ROUND_IT` and `DOWN` how far the scent reaches, `FROM`, `BRAKE` and `SLOW` how he pulls up, `REACH` how near he must come, and `DUG` to `KEEP` how long each part of it takes.
 - `src/treasure.js` draws the earth, the hole, the clods and what he brings up. `MAKE` builds each of the things. The wisps are those of `src/wool.js`.
-- `src/shelf.js` is the collection on the pause screen.
+- `src/shelf.js` is the collection in the journal.
 
 ### The hollow logs
 
@@ -156,8 +190,8 @@ Each hollow log leads to another game. He trots in, goes on by himself into the 
 the end he went in by, as does leaving from the pause screen. In the middle of a round only that does: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite`, `?throw`, `?bramble` and `?picnic` skip the walk.
 
 He sets out from the middle of a circle of logs, one for each game, 50 metres away and evenly spaced. The circle is full of tall grass, and a mown path snakes through it to each.
-Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass in the corner shows each game's picture where its nearest log lies
-and says how far it is, a kite in the shape of a sheep, a hurdle, a diamond, a disc or a ram flies over each, and bleating, barking, flapping or squeaking can be heard from inside when he is close.
+Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass along the top shows each game's picture where its nearest log lies
+and says how far it is when he looks at it, a kite in the shape of a sheep, a hurdle, a diamond, a disc or a ram flies over each, and bleating, barking, flapping or squeaking can be heard from inside when he is close.
 
 The best rosette the dog has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
 
@@ -233,7 +267,7 @@ so gathering a few first beats fetching them singly. Good barks and time to spar
   He slows behind a sheep (`pace`) so as not to run it over, and one that is chased far off doubles back.
 - `src/sheep.js` draws them and the flags. Each sheep is drawn at three levels of detail; `PLAINER` sets how far off each begins.
   Their shadows are a small map of their own (`src/bunting.js`), read by the ground and grass (`openTo` in `src/field.js`), which also draw the chalk ring (`uRing`).
-- `src/tally.js` is everything on the screen, for either game: compass, map, score, marker and the card at the end, which goes away if he sets off again.
+- `src/tally.js` is everything on the screen in a round: map, score, marker and the card at the end, which goes away if he sets off again.
 - `bark` in `src/runner.js` is how he looks when he barks. The bark, bleats, whistle and chimes are takes in `src/meadow.js` like any other; the chimes climb `LADDER` as the flock comes home.
 
 ### The picnic
@@ -256,8 +290,8 @@ Each thing is worth 200 and the sausages 400, times one more for each in a row w
 
 `npm test` plays every game with every dog, in a real browser, and passes or fails. GitHub does the same on every pull request and on `main`, and keeps the pictures with the run.
 
-- It takes about two minutes. `npm test -- kite wolfie` does only the games and dogs named; `opening`, `film` and `meadow` are names too. GitHub shares it out over six computers with `--part`. It needs Chrome; set `CHROME` to use another one.
-- For each dog it looks at the opening screen from all round him and at every shot of the film, and wanders about the meadow, digging and chasing rabbits, until he has seen everything in it. Then, for each game, he runs in through its log on the real keys, a simple player (`tools/players.js`) plays a round, the card at the end is read, and he goes back to the meadow.
+- It takes about two minutes. `npm test -- kite wolfie` does only the games and dogs named; `opening`, `film`, `meadow` and `vale` are names too. GitHub shares it out over six computers with `--part`. It needs Chrome; set `CHROME` to use another one.
+- For each dog it looks at the opening screen from all round him and at every shot of the film, and wanders about the meadow, digging and chasing rabbits, until he has seen everything in it. He is taken to every named place, and has to swim, climb a stone and reach a butterfly. Then, for each game, he runs in through its log on the real keys, a simple player (`tools/players.js`) plays a round, the card at the end is read, and he goes back to the meadow.
 - It fails if the page reports an error, if a round cannot be finished in three tries, if the card is wrong, or if anything in a game or the meadow is never seen in the picture. It does not mind the score, so tuning does not upset it.
 - A picture of each is left in `test-pictures/`, all of them together in `all.jpg`.
 - A new dog is tested as soon as he is in `src/dogs.js`, and a new game as soon as it is in `src/games.js`. A game also needs a player in `tools/players.js`, and fails until it has one. Something new to find in the meadow is looked for by `meadow` in the same file.
@@ -270,6 +304,8 @@ Each of the checks below runs for Arlo. Put `DOG=wolfie` in front to run it for 
 - `node tools/shoot.mjs out.jpg "?film&t=12"` saves a frame from headless Chrome while the dev server is running; it can also build contact sheets and click through the page.
 - `node tools/paw-check.mjs` measures how far planted paws slide, in millimetres.
 - `node tools/run-check.mjs` drives the live dog through every gait, on the flat, on hills and in tall grass, and reports how far planted paws slide, how far his legs overstretch, and the sharpest jolt.
+- `node tools/climb-check.mjs` sends a simple player over everything there is to climb, leap and wade round the start, and fails if there is anywhere he cannot get. Name one or more, as in `climb-check.mjs tor leap`, for only those. Run it after changing anything in `src/vale.js`, `src/stones.js` or how he jumps.
+- `node tools/smooth-check.mjs 900 1` lets him loose over the same land for 900 seconds with someone hopeless at the keys, and fails if any joint is ever thrown out of place in a single step. Run it after changing anything in `src/runner.js`.
 - `node tools/rabbit-check.mjs 60 0.25 rush` chases 60 rabbits with a simple player who steers 0.25 seconds late, and prints how many it caught. Put `stalk` for one who walks up to them first, or `run` for one who never sprints, who should catch none. Run it after changing anything in `src/warren.js` or how he moves.
 - `node tools/bone-check.mjs 4 4` roams the meadow for 4 minutes, 4 times over, with a simple player who follows any scent he comes across, and prints how many things it dug up and how long each took. Run it after changing anything in `src/bury.js`.
 - `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.

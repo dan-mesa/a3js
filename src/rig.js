@@ -20,6 +20,7 @@ export const RIG = {
   uSeal: { value: new THREE.Vector3(...SEAL) },
   uTongue: { value: 1 },                    // 1 hangs out as sculpted, 0 lies inside his mouth
   uDeep: { value: new THREE.Vector2() },    // tall grass around him: the height of its tops, and how deep it is (0 for none)
+  uWet: { value: new THREE.Vector2(-9, 0) }, // how high up him he is wet, and how wet
   uBones: { value: Array.from({ length: B * 2 }, (_, i) => new THREE.Vector4(0, 0, 0, i % 2 ? 0 : 1)) },
 };
 // How he himself is built (dogs.js), which every dog shares the shaders for. Goes wherever RIG goes.

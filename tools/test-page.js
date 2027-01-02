@@ -40,6 +40,7 @@
   // ---- playing ---------------------------------------------------------------------------
   let game, before, play, bot, real, n, looks = 0, without = 0, best = -1, wake, film; const has = (c) => document.body.classList.contains(c), $ = (id) => document.getElementById(id);
   const GRASS = 0.4;                                                                  // the share of the grass that is drawn, which is what takes longest. Phones draw less too
+  const VALE = ['crags', 'brook', 'spray', 'butterflies'];                            // what belongs to the land round the start, which has a visit of its own
   const WHERE = { menu: () => has('choosing') && !$('menu').hidden, film: () => !$('bar').hidden, meadow: () => has('playing') && !has('gaming'), game: () => has('gaming') };
   // One look, and whether it makes a better picture than the last. `broken` says what is wrong with it.
   async function peer(of) { const { seen, spread } = await look(), dog = seen.some((p) => p.of === 'the dog'), count = seen.filter((p) => p.of === of).length; looks++; if (!dog) without++; if (spread < 4) return { broken: 'the picture is all one colour' }; if (dog && count > best) { best = count; return { picture: true }; } }
@@ -77,12 +78,23 @@
     // Lets the player wander about the meadow. Returns as `on` does, and is done once everything there is to draw has been seen, but not before he has been about for a while.
     async roam(from, { every, least, most }) {
       const { PLAYERS } = await import('/tools/players.js'), { OPEN } = await import('/src/hollow.js'); game = dogScene.getGame(); real ??= game.update;
-      if (from) { game.world.thin(GRASS); game.him.place(OPEN.x, OPEN.z, OPEN.heading); seed = 1; bot = PLAYERS.meadow(game); n = 0; wake = 120; for (const c of game.world.group.children) watch(c, 'the meadow'); } game.update = (dt) => real(dt, bot(game.him));
+      if (from) { game.world.thin(GRASS); game.him.place(OPEN.x, OPEN.z, OPEN.heading); seed = 1; bot = PLAYERS.meadow(game); n = 0; wake = 120; for (const c of game.world.group.children) if (!VALE.includes(c.name)) watch(c, 'the meadow'); } game.update = (dt) => real(dt, bot(game.him));
       try { while (n++ < most * 60) {
         tick(); if (has('gaming') || has('busy') || game.passing) { if (has('gaming') && !has('busy')) $('roam').click(); continue; }       // he has strayed into a log: back out again
         if (!Number.isFinite(game.him.x + game.him.z + game.him.v)) return { broken: 'he is nowhere' };
         if (n >= wake || (n > 120 && fresh('the meadow', n))) { wake = n + every * 60; const r = await peer('the meadow'); if (r) return r; if (n > least * 60 && this.seen('the meadow').kinds.every((k) => k.seen)) break; }
       } } finally { game.update = real; } return { done: true };
+    },
+    // Round the land near the start, one stop at a time: to each named place, which has to be noticed; into the water; up on to a stone; and up to a butterfly. Returns what went wrong, or what was done there.
+    async visit(i) {
+      const [{ PLACES, MERE }, S, { found }] = await Promise.all([import('/src/vale.js'), import('/src/stones.js'), import('/src/finds.js')]); game = dogScene.getGame(); real ??= game.update; const { him } = game, set = (x, z, a) => { him.place(x, z, a); game.view.yaw = a; game.view.turn = 0; };
+      if (!i) { game.world.thin(GRASS); for (const c of game.world.group.children) if (VALE.includes(c.name)) watch(c, 'the vale'); } const go = (seconds, ask) => { let n = 0; game.update = (dt) => real(dt, ask(n++ / 60)); this.wait(seconds); game.update = real; };
+      const near = (x, z, r, ok) => { let b = null; S.around(x, z, r, (s) => { if (!s.soft && !s.small && !s.bare && ok(s) && (!b || Math.hypot(s.x - x, s.z - z) < Math.hypot(b.x - x, b.z - z))) b = s; }); return b; };
+      const stops = [...PLACES.map((p) => async () => { const was = found('places').n; set(p.x + p.r * 0.6, p.z + p.r * 0.6, -2.36); go(1, () => ({})); return found('places').n > was || found('places').spots.includes(p.id) ? p.name : { broken: `${p.name} was not noticed` }; }),
+        async () => { set(MERE.x + 8, MERE.z + MERE.r + 1, Math.PI); let swam = false; go(5, () => { swam ||= him.swim > 0.9; return { forward: 1 }; }); return swam && him.wet > 0 ? 'swam' : { broken: 'he did not swim in the mere' }; },
+        async () => { const s = near(-150, 12, 12, (q) => { const up = S.floorAt(q.x, q.z, 99) - S.floorAt(q.x + Math.sign(q.x + 150) * 3, q.z, 99); return up > 0.3 && up < 0.8; }); if (!s) return { broken: 'there is nothing to climb' }; const a = Math.atan2(s.x + 150, s.z - 12); set(s.x + Math.sin(a) * 3.5, s.z + Math.cos(a) * 3.5, a + Math.PI); let up = false; go(3, () => { up ||= !!him.on; const d = Math.hypot(s.x - him.x, s.z - him.z); return { forward: up ? 0 : 1, jump: !up && !him.air && d < s.a + 0.95, hold: true }; }); return up ? 'climbed' : { broken: 'he could not get up on a stone' }; },
+        async () => { set(-150, 12, 0); go(1, () => ({})); const f = game.flutter.flies.filter((q) => q.met < 0)[0]; if (!f) return { broken: 'there are no butterflies' }; set(f.x, f.z - 0.2, 0); const was = found('wings').n; go(3, (t) => ({ jump: t > 0.5 && !him.air && him.squat === 0, hold: true })); return found('wings').n > was ? 'met a butterfly' : { broken: 'he could not reach a butterfly' }; }];
+      if (i >= stops.length) return { done: true }; const did = await stops[i](); if (did.broken) return did; const r = await peer('the vale'); if (r?.broken) return r; for (let k = 0; k < 3 && i >= PLACES.length; k++) { go(0.25, () => ({ forward: 1, jump: true })); await peer('the vale'); } return { did, picture: i === 0 || i === 3 || r?.picture };
     },
     result: () => ({ tally: structuredClone(play.tally), card: $('card').hidden ? null : { won: $('won').textContent, sum: $('sum').textContent.replace(/\D/g, '') } }),
     // How often each kind of thing was drawn and how often any of it reached the picture. Things with the same shader are one kind: one spare disc may lie hidden behind another.

@@ -80,7 +80,23 @@ vec3 guided(vec3 c, vec2 p){ if(uWatching>0) c=watched(c,p);
   if(uWound>0.){ vec2 d=p-uWind.xy; float a=dot(d,uWind.zw), b=d.x*uWind.w-d.y*uWind.z; if(a>-2.6&&a<uWinds.x+1.6&&abs(b)<2.5){ float w=3.14159/uWinds.y, A=.62*uWinds.z, e=abs(b-A*cos(w*a))/sqrt(1.+pow(A*w*sin(w*a),2.)), on=uWound*smoothstep(-2.6,-1.8,a)*smoothstep(uWinds.x+1.6,uWinds.x+.8,a)*mix(.0,1.,smoothstep(-.6,.5,a-uWinds.w));
     k=max(k,smoothstep(.15,.09,e)*on*(.70+.30*sin(a*5.-uTime*9.))); halo=max(halo,exp(-max(0.,e-.1)*6.)*on); } }
   return k+halo<=.01?c:mix(c,vec3(2.1,1.18,.10),k*.85)+c*vec3(1.5,.95,.1)*halo*.55+vec3(.10,.055,.004)*halo; }
-float treeShade(vec2 p){ vec2 u=(p-uShadeAt.xy)*uShadeAt.z+.5, e=abs(u-.5); return 1.-texture2D(uShade,u).r*smoothstep(.5,.45,max(e.x,e.y)); } // sun left after the trees
+// Ground with no grass on it: where a log's path is worn, and what was shaped by hand. Past 1 it is the bed of a stream.
+float bareAt(vec2 p, float cover){ return max(worn(p),cover); }
+// Weathered stone, from a place on it and the way it faces: speckled, streaked, with pale lichen, and moss where rain lies. The pattern repeats every wide metres.
+float grain(vec2 p, float k, float wide){ return lattice(p*k,vec2(wide*k)); }
+float askew(vec2 p, float k){ return lattice(mat2(.8,.6,-.6,.8)*p*k,vec2(40.*k)); }   // turned by a 3-4-5 triangle, so that it still meets itself when the ground hops 200 metres
+float closeUp(float d){ return smoothstep(.40,.14,uPixel*d*47.); }   // how much of the finest grain can be made out from d metres off: any more would only shimmer
+vec3 stone(vec3 p, vec3 n, float wide, float near, float mossy, out float rough){
+  vec3 w=abs(n); w/=w.x+w.y+w.z; float s=p.y*1.7;
+  float big=grain(p.xz,1.,wide)*w.y+grain(vec2(p.x+s,p.y*1.3+.5*p.z),1.,wide)*w.z+grain(vec2(p.z+s,p.y*1.3-.5*p.x),1.,wide)*w.x;
+  float mid=grain(p.xz+p.y*.7,5.,wide)*w.y+grain(vec2(p.x+p.z,p.y*2.2),4.,wide)*(w.x+w.z);
+  float fine=.5; if(near>.01){ vec2 e=vec2(mid,big)*.10; fine=(askew(p.xz+e,17.)*w.y+askew(p.xy+e,17.)*w.z+askew(p.zy+e,17.)*w.x)*.62+grain(p.xz+vec2(p.y,-p.y)*.8-e,47.,wide)*.38; }
+  float crack=smoothstep(.034,.004,abs(big+(mid-.5)*.42+(fine-.5)*.08*near-.5))*(1.-.5*n.y)*smoothstep(.40,.62,grain(p.zx-p.yy*.4,1.,wide)); rough=mid*.55+fine*.45*near+.225*(1.-near)-crack*.30;
+  vec3 c=mix(vec3(.105,.100,.092),vec3(.335,.320,.290),sat(.15+big*.45+mid*.35+(fine-.5)*.5*near));
+  c=mix(c,c*vec3(1.16,.98,.78),smoothstep(.55,.85,mid)*.6)*(1.-.5*crack);
+  float lichen=smoothstep(.63,.74,grain(p.xz+vec2(p.y,-p.y),3.,wide)*.55+mid*.45+(fine-.5)*.25); c=mix(c,mix(vec3(.50,.52,.40),vec3(.50,.36,.10),step(.62,big)),lichen*.55*sat(.35+n.y));
+  float moss=smoothstep(.52,.80,n.y*.62+big*.42+(mid-.5)*.5)*mossy; return mix(c,mix(vec3(.050,.085,.012),vec3(.150,.215,.030),sat(mid*.6+fine*.5)),moss); }
+float treeShade(vec2 p){ vec2 u=(p-uShadeAt.xy)*uShadeAt.z+.5, e=abs(u-.5); vec2 s=texture2D(uShade,u).rg; return 1.-max(s.r,s.g)*smoothstep(.5,.45,max(e.x,e.y)); } // sun left after the trees, and the stones
 #else
 vec4 fieldMap(vec2 p){ vec4 c=texture2D(uHue, p/${MAP_SIZE}.+.5); return vec4(c.rgb*c.rgb, c.a); }
 #endif
@@ -97,17 +113,21 @@ vec3 haze(vec3 c, vec3 wp){
   return mist(c,d/l,l); }
 `;
 
+// Lets a height drawn on a surface catch the light, by how it changes from one pixel to the next. Fragment shaders only. deep is in metres.
+export const BUMP_GLSL = `vec3 bumped(vec3 p, vec3 n, float h, float deep){ vec3 x=dFdx(p), y=dFdy(p), a=cross(y,n), b=cross(n,x); float k=dot(x,a); vec3 g=sign(k)*(dFdx(h)*a+dFdy(h)*b)*deep; return normalize(max(abs(k),1e-9)*n-g); }`;
+
 export const GROUND_VERT = /* glsl */ `varying vec3 vP, vN;
 #ifdef ENDLESS
 uniform vec2 uCentre;
 ${TERRAIN_GLSL}
-void main(){ vec2 p=position.xz+uCentre; float e=.4, h=height(p); vP=vec3(p.x,h-.004+deep(p)*${(TALL * 0.7).toFixed(2)}*smoothstep(60.,100.,length(position.xz)),p.y);  // past the last blades, the ground itself stands in for tall grass
- 
-  vN=normalize(vec3(h-height(p+vec2(e,0.)), e, h-height(p+vec2(0.,e)))); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }
+attribute vec4 aPatch;   // the corner of this patch, how wide each of its squares is, and how far off the next size takes over
+void main(){ vec2 g=position.xz, p=aPatch.xy+g*aPatch.z; float R=distance(p,uCentre); p-=mod(g,2.)*aPatch.z*smoothstep(.70,.97,R/aPatch.w);   // every other corner slides on to its neighbour
+  R=distance(p,uCentre); float e=max(.3,R*.011), h=height(p); vP=vec3(p.x,h-.004+deep(p)*${(TALL * 0.7).toFixed(2)}*smoothstep(60.,100.,R),p.y);  // past the last blades, the ground itself stands in for tall grass
+  vN=normalize(vec3(height(p-vec2(e,0.))-height(p+vec2(e,0.)), 2.*e, height(p-vec2(0.,e))-height(p+vec2(0.,e)))); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }
 #else
 void main(){ vP=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }
 #endif`;
-export const GROUND_FRAG = /* glsl */ `varying vec3 vP, vN; ${COMMON}${FIELD_GLSL}
+export const GROUND_FRAG = /* glsl */ `varying vec3 vP, vN; ${COMMON}${FIELD_GLSL}${BUMP_GLSL}
       void main(){
         vec3 N=normalize(vN); float d=length(vP-cameraPosition), far=smoothstep(8.,45.,d);
         vec4 m=fieldMap(vP.xz); vec3 g=m.rgb;
@@ -127,10 +147,18 @@ export const GROUND_FRAG = /* glsl */ `varying vec3 vP, vN; ${COMMON}${FIELD_GLS
 #endif
 #ifdef ENDLESS
         float T=deep(vP.xz); c*=mix(1.,.42,T*(1.-far)); c=mix(c,c*vec3(1.12,1.02,1.05)+vec3(.030,.026,.010),T*far);   // dark between tall stems; from afar, their pale tops
-        float earth=worn(vP.xz); if(earth>0.) c=mix(c, mix(vec3(.060,.040,.022),vec3(.185,.130,.075),smoothstep(.1,.85,tuft*.6+fine*.7)), earth*.94);
+        vec3 land=landAt(vP.xz); float cover=bareAt(vP.xz,land.y), steep=smoothstep(.93,.74,N.y+(tuft-.5)*.14), wet=sat(cover-1.);
+        if(land.z>1.) c=mix(c, mix(vec3(.060,.030,.030),vec3(.215,.105,.150),smoothstep(.25,.75,tuft*.7+lattice(vP.xz*1.5,vec2(300.))*.5)), sat(land.z-1.)*mix(.35,.72,far));      // heather
+        cover=sat(cover+(tuft-.5)*.5*step(.02,cover)*step(cover,.98));
+        if(cover>0.) c=mix(c, mix(vec3(.060,.040,.022),vec3(.185,.130,.075),smoothstep(.1,.85,tuft*.6+fine*.7)), sat(cover)*.94);
+        if(wet>0.){ float peb=lattice(vP.xz*7.,vec2(1400.))*.6+lattice(vP.zx*17.,vec2(3400.))*.4; c=mix(c, mix(vec3(.050,.045,.034),vec3(.230,.205,.160),smoothstep(.35,.75,peb)), wet); }
+        if(steep>0.&&land.y>.05){ float rough; float fine_=closeUp(d); vec3 r=stone(vP,N,200.,fine_,.8,rough); c=mix(c, r*(.62+.38*smoothstep(-.5,.3,sin(vP.y*5.3+rough*5.+lattice(vP.xz*.5,vec2(100.))*4.)))*mix(1.,.6,wet), steep*smoothstep(.05,.4,land.y)); N=bumped(vP,N,rough,.034*steep*(.3*smoothstep(22.,5.,d)+.7*fine_)); far=mix(far,0.,steep*.8); }
 #endif
-        float back=pow(sat(dot(normalize(vP-cameraPosition),uSunDir)),3.);
-        c=c*(uSunCol*mix(sat(N.y*.55), .62+.5*back, far)*sh + ambient(N)*mix(.5,.9,far)*ds);
+        float back=pow(sat(dot(normalize(vP-cameraPosition),uSunDir)),3.), straight=sat(N.y*.55);
+#ifdef ENDLESS
+        straight=mix(straight,sat(dot(N,uSunDir))*.85,max(steep,.6*sat(cover)));
+#endif
+        c=c*(uSunCol*mix(straight, .62+.5*back, far)*sh + ambient(N)*mix(.5,.9,far)*ds);
 #ifdef ENDLESS
         c=guided(c,vP.xz);
 #endif
@@ -193,7 +221,7 @@ void main(){
 #ifdef ENDLESS
   h*=grow;
   if(underRug(xz)){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
-  { float bare=worn(xz); h*=1.-bare*(.72+.28*step(.35,bare+aR.w*.5)); if(h<.004){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; } }
+  vec3 land=landAt(xz); { float bare=sat(bareAt(xz,land.y)+(tuft-.5)*.6*step(.02,land.y)*smoothstep(1.,.7,land.y)); h*=1.-bare*(.72+.28*step(.35,bare+aR.w*.5)); if(h<.004){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; } }
   // Where the grass is deep, first a few blades grow long, then most; the rest fill in underneath.
   float K=deep(xz), up=0., W=uW; vec2 give=vec2(0.);
   if(K>0.){ float luck=fract(aR.x*5.3+aR.w*9.1), most=step(fract(aR.z*7.7+aR.y*3.9),uShare); up=smoothstep(luck*.62,luck*.62+.38,K*(.42+1.16*tuft));
@@ -255,6 +283,7 @@ void main(){
   g=mix(g, vec3(.42,.37,.15), step(.955,aR.w)*.75);                  // a few dry blades
   g=mix(g*.55, g*1.25, t);
 #ifdef ENDLESS
+  if(land.z>1.) g=mix(g, mix(vec3(.10,.062,.030),mix(vec3(.38,.13,.30),vec3(.27,.15,.34),aR.x),smoothstep(.25,.7,t)), sat(land.z-1.)*step(fract(aR.y*3.7+aR.w*5.1),.72));      // heather
   if(up>0.){ float far=smoothstep(10.,45.,R); g*=mix(vec3(1.), mix(vec3(.60,.80,.95),vec3(1.12,.98,.95),fract(aR.y*5.1+aR.x*2.3)), up*.9);   // no two alike: blue-green to straw
     g=mix(g, vec3(.36,.31,.15), K*up*smoothstep(.45,1.,t)*(.10+.5*step(.80,aR.w)+.18*far));
     g=mix(g, map.rgb*vec3(1.18,1.08,1.05)+vec3(.032,.029,.010), up*far*.8); }                            // far off, the colour the ground takes on there
@@ -327,7 +356,7 @@ export const DAISY_VERT = /* glsl */ `
 #endif
     void main(){ vec2 xz=aB.xy; float base=aY, grow=1.; 
 #ifdef ENDLESS
-      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY)*step(worn(xz),.15)*(underRug(xz)?0.:1.);
+      xz+=modelMatrix[3].xz; grow=smoothstep(uBand.y,uBand.y*.8,distance(xz,uCentre))*smoothstep(-.05,.05,bloom(xz)*(1.-.9*deep(xz))-aY)*step(bareAt(xz,landAt(xz).y),.15)*(underRug(xz)?0.:1.);
       if(grow<=0.){ gl_Position=vec4(2.,2.,2.,1.); vC=vec3(0.); return; }
       base=height(xz);
 #endif

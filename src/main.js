@@ -10,7 +10,11 @@ import { createGame } from './game.js';
 import { renderSound, Player } from './sound.js';
 import { Meadow } from './meadow.js';
 import { createTally } from './tally.js';
-import { shelf } from './shelf.js';
+import { createJournal } from './journal.js';
+import { createHints } from './hints.js';
+import { createPad } from './pad.js';
+import { onSetting, buzz } from './settings.js';
+import { howMany, PLACES } from './atlas.js';
 import { GAMES } from './games.js';
 import { createChooser } from './chooser.js';
 import { height } from './field.js';
@@ -90,7 +94,8 @@ const seek = (t) => { clock = Math.min(film.duration, Math.max(0, t)); wakeBar()
 const jump = (by) => { const i = film.shotAt(clock).index, back = by < 0 && clock - film.shots[i].start > 0.6 ? 0 : by; seek(film.shots[Math.min(film.shots.length - 1, Math.max(0, i + back))].start + 0.001); };
 const wakeBar = () => { idleAt = performance.now() + 2200; ui.remove('idle'); };
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-function mute(on) { sound.mute(on); ui.toggle('muted', on); for (const id of ['mute', 'hush']) $(id).setAttribute('aria-label', on ? 'Unmute' : 'Mute'); }
+function mute(on) { sound.mute(on); ui.toggle('muted', on); $('mute').setAttribute('aria-label', on ? 'Unmute' : 'Mute'); }
+onSetting((what, v) => { if (what !== 'volume') return; sound.loud(v); if (v && sound.muted) mute(false); });
 // Fades to black, does something, and fades up again. Returns false if it is already on its way to something else.
 function through(fn, seconds = 0.45) { if (onDark) return false; veilTo = 0; fade = seconds; ui.add('busy'); return !!(onDark = fn); }
 function openFilm(at = 0, play = true) {
@@ -107,22 +112,22 @@ $('leave').onclick = () => through(openPortrait);
 let game, meadow, briefly = 0, halted = false;
 // The browser allows sound only once a key or button has been pressed, so this is called on each until it is heard.
 function listen() { if (halted) return; if (meadow && sound.ctx.state === 'running') return; sound.wake(); meadow ??= new Meadow(sound.ctx, sound.gain); if (mode === 'game') meadow.start(); }
-const getGame = () => { if (game) return game; game = createGame(stage); game.onPass = (name) => through(name ? () => startGame(name) : endGame, 0.7); game.onStart = () => { $('hint').classList.add('gone'); clearTimeout(briefly); briefly = setTimeout(() => $('brief').classList.add('gone'), GAMES[gaming]?.prompt ? 4000 : 8500); }; return game; };
-function openGame() { chooser.settle(); getGame().enter(); mode = 'game'; ui.remove('choosing'); ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('halt').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); tally.find(); meadow?.start(); }
-function leaveGame() { game.leave(); tally.close(); meadow?.stop(); chooser.home(); mode = 'portrait'; ui.add('choosing'); ui.remove('playing'); $('hint').hidden = $('halt').hidden = $('hush').hidden = true; $('place').classList.remove('on'); $('menu').hidden = false; }
+const getGame = () => { if (game) return game; game = createGame(stage); game.onPass = (name) => through(name ? () => startGame(name) : endGame, 0.7); game.onStart = () => { clearTimeout(briefly); briefly = setTimeout(() => $('brief').classList.add('gone'), GAMES[gaming]?.prompt ? 4000 : 8500); }; return game; };
+function openGame() { chooser.settle(); getGame().enter(); mode = 'game'; ui.remove('choosing'); ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('halt').hidden = false; tally.find(); meadow?.start(); }
+function leaveGame() { game.leave(); tally.close(); meadow?.stop(); chooser.home(); mode = 'portrait'; ui.add('choosing'); ui.remove('playing'); $('hint').hidden = $('halt').hidden = true; hints.hide(); $('place').classList.remove('on'); $('menu').hidden = false; }
 // Within it are others (games.js), each at the other end of a hollow log. Running in starts one (game.js), and running back out ends it.
-const arrive = (name) => { const p = $('place'); p.textContent = name; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); };
-let gaming = null; const tally = createTally();
-function startGame(name) { const g = GAMES[name]; clearTimeout(briefly); game.begin(name); gaming = name; ui.add('gaming'); tally.open(g); $('hint').classList.add('gone'); $('brief').firstElementChild.innerHTML = `<span class="long">${g.brief}</span><span class="short">${g.short}</span>`; $('brief').hidden = false; $('brief').classList.remove('gone'); ui.toggle('prompt', !!g.prompt); arrive(g.name); }
+const arrive = (name, more = '') => { const p = $('place'); p.firstElementChild.textContent = name; p.lastElementChild.textContent = more; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); };
+let gaming = null; const tally = createTally(), journal = createJournal(), hints = createHints();
+function startGame(name) { const g = GAMES[name]; clearTimeout(briefly); game.begin(name); gaming = name; ui.add('gaming'); tally.open(g); hints.hide(); $('brief').firstElementChild.innerHTML = `<span class="long">${g.brief}</span><span class="short">${g.short}</span>`; $('brief').hidden = false; $('brief').classList.remove('gone'); ui.toggle('prompt', !!g.prompt); arrive(g.name); }
 function endGame() { game.end(); gaming = null; ui.remove('gaming', 'prompt'); tally.find(); arrive('The Meadow'); $('brief').hidden = true; }
 // Pausing stops the clock, the dog, the picture and the sound, and nothing is lost: a round ends only by choosing to from here. The page does it by itself if the player goes elsewhere.
-function halt() {
+function halt(page) {
   if (mode !== 'game' || halted || onDark) return; halted = true; game.release(); game.events = []; if (meadow) sound.ctx.suspend(); ui.add('halted');
-  $('reminder').innerHTML = gaming ? `<p>${GAMES[gaming].brief}</p>` : $('hint').innerHTML; $('finds').innerHTML = gaming ? '' : shelf(); $('afresh').hidden = !gaming; $('away-to').textContent = gaming ? 'Back to the meadow' : 'Leave the game'; $('pause').showModal(); $('pause').scrollTop = 0;
+  $('paused-at').textContent = gaming ? GAMES[gaming].name : 'The Meadow'; $('afresh').hidden = !gaming; $('away-to').textContent = gaming ? 'Back to the meadow' : 'Leave the game'; journal.open(game, gaming, page);
 }
 function unhalt() { halted = false; ui.remove('halted'); if (meadow && !document.hidden) sound.ctx.resume(); }
-function resume() { if (!halted || onDark) return; $('pause').close(); unhalt(); listen(); }
-const instead = (fn) => { if (through(() => { unhalt(); fn(); })) $('pause').close(); };      // everything stays stopped until the page is black
+function resume() { if (!halted || onDark) return; journal.close(); unhalt(); listen(); }
+const instead = (fn) => { if (through(() => { unhalt(); fn(); })) journal.close(); };      // everything stays stopped until the page is black
 $('halt').onclick = (e) => { e.currentTarget.blur(); halt(); };
 $('resume').onclick = resume;
 $('afresh').onclick = () => { const again = gaming; instead(() => startGame(again)); };
@@ -133,20 +138,20 @@ $('roam').onclick = () => through(endGame);
 $('run').onclick = (e) => { e.currentTarget.blur(); listen(); begin(openGame); };
 // Fingers bring up the stick and the jump button; keys put them away again.
 ui.toggle('touch', matchMedia('(hover: none) and (pointer: coarse)').matches);
-addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') ui.add('touch'); }, true);
-$('leap').onpointerdown = (e) => { e.preventDefault(); game.leap(); listen(); };
-$('leap').onpointerup = () => listen();
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { ui.add('touch'); ui.remove('pad'); } }, true);
+$('leap').onpointerdown = (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); game.leap(true); listen(); };
+$('leap').onpointerup = () => { game.leap(false); listen(); }; $('leap').onpointercancel = () => game.leap(false);
 $('leap').onclick = (e) => { if (e.detail === 0) game.leap(); };                 // pressed by a screen reader, not a finger
 // Keeps a long press or a double tap from selecting, zooming or opening a menu while he is being steered.
 for (const id of ['touchstart', 'contextmenu']) addEventListener(id, (e) => { if (mode === 'game' && e.cancelable && !e.target.closest?.('.quit, .card')) e.preventDefault(); }, { passive: false });
-$('hush').onclick = (e) => { e.currentTarget.blur(); listen(); mute(!sound.muted); };
 addEventListener('keydown', (e) => {
   if (mode !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape' || e.code === 'KeyP') { if (!e.repeat) halted ? resume() : halt(); return e.preventDefault(); }
+  if (e.code === 'KeyJ') { if (!e.repeat) halted ? resume() : halt(gaming ? 'finds' : 'map'); return e.preventDefault(); }
   if (halted) return;
   if (e.code === 'Space' && e.target.closest?.('button')) return;              // space on a focused button presses it
   if (e.key === 'm' && !e.repeat) { listen(); mute(!sound.muted); }
-  if (game.key(e.code, true)) { ui.remove('touch'); listen(); e.preventDefault(); }
+  if (game.key(e.code, true)) { ui.remove('touch', 'pad'); listen(); e.preventDefault(); }
 });
 addEventListener('keyup', (e) => { if (mode === 'game') game.key(e.code, false); });
 addEventListener('blur', () => { game?.release(); if (game?.play?.running && !game.play.done) halt(); });      // another window is in front: only a round has anything to lose
@@ -187,15 +192,24 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 // ---- who he is ---------------------------------------------------------------------
 const chooser = createChooser(stage, { open: () => mode === 'portrait' && !onDark && !$('menu').hidden, fade: (fn) => through(fn, 0.22), start: { x: at[0], z: at[1] } }); ui.add('choosing');
 
+// A controller, if there is one (pad.js): it says what fingers and keys would.
+const pad = createPad({ leap: (on) => { if (mode === 'game' && !halted) game.leap(on); }, look: (dx, dy) => { if (mode === 'game' && !halted) game.look(dx, dy); }, start: () => { if (mode === 'game') halted ? resume() : halt(); }, used: () => { ui.add('pad'); ui.remove('touch'); } });
+// What has just happened, told to the hand that holds the phone; and the name of a place he has just found.
+function feel() {
+  for (const e of game.him.events) if (e.type === 'land' && game.him.hard > 3.4) buzz(Math.min(40, game.him.hard * 5)); else if (e.type === 'bounce') buzz(18); else if (e.type === 'splash') buzz(30); else if (e.type === 'scrabble') buzz([8, 30, 8]);
+  for (const e of game.events) if (e.type === 'place') { arrive(e.name, `${howMany()} of ${PLACES.length} places found`); buzz([12, 60, 20]); } else if (e.type === 'met' || e.type === 'dug' || e.type === 'caught') buzz(22);
+}
+
 // ---- the loop --------------------------------------------------------------------
 function frame(ms) {
   const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
   veil += Math.sign(veilTo - veil) * Math.min(Math.abs(veilTo - veil), dt / fade);
   if (onDark && veil <= 0) { const f = onDark; onDark = null; f(); veilTo = 1; ui.remove('busy'); last = performance.now(); }
   stage.post.veil = veil * veil * (3 - 2 * veil);
+  pad.poll(dt); game?.hold(pad.read());
   if (halted) { if (veil < 1 || stage.empty) { game.draw(); tally.update(game, camera, 0); } return; }       // the last picture stays up, which costs a phone nothing
   stage.adapt(ms);
-  if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); tally.update(game, camera, dt); return; }
+  if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); tally.update(game, camera, dt); hints.step(game, dt); feel(); return; }
   if (mode === 'portrait') {
     const angle = START + (ms / 1000 / ORBIT_SECONDS) * Math.PI * 2, far = camera.position.distanceTo(look); chooser.step(dt, far * Math.tan(rad(FOV / 2)) * camera.aspect, [Math.cos(angle), -Math.sin(angle)]);
     const fresh = chooser.fresh; chooser.fresh = false; return draw(ms / 1000, angle, fresh, chooser.spot, chooser.slide, chooser.size);

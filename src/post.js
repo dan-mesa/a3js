@@ -36,7 +36,7 @@ export class Post {
         for(int i=1;i<=16;i++){ float r=sqrt(float(i)/16.), t=float(i)*2.39996+j; vec4 s=texture2D(tA,vUv+vec2(cos(t)/uAspect,sin(t))*r*R);
           float reach=s.a<0.?-s.a:min(s.a,max(a.a,0.)); float k=smoothstep(r-.12,r+.02,reach); c+=s.rgb*k; w+=k; near=max(near,-s.a*k); }
         gl_FragColor=vec4(c/w,smoothstep(.06,.30,max(near,a.a))); }`, lens);
-    this.mOut = pass(`varying vec2 vUv; uniform sampler2D tA,tB,tC,tE; uniform float uBlur; uniform vec3 uSun; uniform float uAspect, uTime, uExposure, uFade, uVivid;
+    this.mOut = pass(`varying vec2 vUv; uniform sampler2D tA,tB,tC,tE; uniform float uBlur; uniform vec3 uSun; uniform float uAspect, uTime, uExposure, uFade, uVivid, uShafts;
       float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       vec3 film(vec3 x){ // ACES fit (Hill)
         x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x;
@@ -48,6 +48,9 @@ export class Post {
           vec2 a=vec2(uAspect,1.), p=(vUv-uSun.xy)*a; float r=length(p);
           float vis=smoothstep(2.,9.,texture2D(tC,uSun.xy).r)*uSun.z;
           c+=vec3(1.,.72,.42)*vis*(.10*exp(-r*2.6)+.16*exp(-r*9.));
+          // Shafts: light from the bright sky round the sun, drawn out away from it, so that whatever stands before it throws a streak of shade. Strongest when it is low.
+          vec2 st=(uSun.xy-vUv)*.085; float j=h(vUv*711.+fract(uTime)*3.); vec3 rays=vec3(0.); for(int i=0;i<10;i++) rays+=texture2D(tC,vUv+st*(float(i)+j)).rgb*(1.-float(i)*.07);
+          c+=rays*uSun.z*uShafts*exp(-r*1.5);
           vec2 q=(vUv-.5)*a, s=(.5-uSun.xy)*a;
           c+=vis*(vec3(.5,.8,.35)*smoothstep(.055,.045,length(q-s*.45))+vec3(.9,.5,.25)*smoothstep(.10,.085,length(q-s*.8))+vec3(.3,.55,.9)*smoothstep(.03,.022,length(q-s*.22)))*.012;
         }
@@ -57,8 +60,8 @@ export class Post {
         c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
         c+=(h(vUv*913.+fract(uTime)*7.)-.5)*.014;
         gl_FragColor=vec4(c*uFade,1.); }`,
-    { tA: { value: null }, tB: { value: null }, tC: { value: null }, uSun: { value: new THREE.Vector3() }, uAspect: { value: 1 }, uTime: { value: 0 }, tE: { value: null }, uBlur: { value: 0 }, uExposure: { value: 1.22 }, uFade: { value: 1 }, uVivid: { value: 1.12 } });
-    this.exposure = 1.22; this.glare = 1; this.vivid = 1.12; this.fade = 1; this.veil = 1; // the film's own fade, and the page's
+    { tA: { value: null }, tB: { value: null }, tC: { value: null }, uSun: { value: new THREE.Vector3() }, uAspect: { value: 1 }, uTime: { value: 0 }, tE: { value: null }, uBlur: { value: 0 }, uExposure: { value: 1.22 }, uFade: { value: 1 }, uVivid: { value: 1.12 }, uShafts: { value: 0 } });
+    this.exposure = 1.22; this.glare = 1; this.shafts = 0; this.vivid = 1.12; this.fade = 1; this.veil = 1; // the film's own fade, and the page's
   }
   setSize(w, h) {
     this.main.setSize(w, h);
@@ -89,7 +92,7 @@ export class Post {
     const facing = camera.getWorldDirection(new THREE.Vector3()).dot(sunDir) > 0;
     const inside = Math.max(Math.abs(s.x), Math.abs(s.y));
     o.uSun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, facing ? THREE.MathUtils.smoothstep(1.02 - inside, 0, 0.08) * this.glare : 0);
-    o.tA.value = this.main.texture; o.tB.value = src.texture; o.tC.value = this.down[0].texture; o.uTime.value = time; o.tE.value = this.soft.texture; o.uBlur.value = this.blur; o.uExposure.value = this.exposure; o.uVivid.value = this.vivid; o.uFade.value = this.fade * this.veil;
+    o.tA.value = this.main.texture; o.tB.value = src.texture; o.tC.value = this.down[0].texture; o.uTime.value = time; o.tE.value = this.soft.texture; o.uBlur.value = this.blur; o.uExposure.value = this.exposure; o.uVivid.value = this.vivid; o.uShafts.value = this.shafts; o.uFade.value = this.fade * this.veil;
     this.pass(this.mOut, null);
   }
 }

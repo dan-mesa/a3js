@@ -65,7 +65,7 @@ vec3 fill(vec3 n){ return uFill*(.45+.55*sat(dot(n, normalize(cameraPosition-vec
 vec3 ambient(vec3 n){ return mix(uGndAmb, uSkyAmb, n.y*.5+.5); }
 // Sunlight left after passing through the dog's coat. k = absorption per metre.
 float sunThrough(vec3 wp, float k, float bias, float r){
-  vec3 s = (uShadowMat*vec4(wp,1.)).xyz;
+  vec3 s = (uShadowMat*vec4(wp,1.)).xyz; s.z = min(s.z, 1.); // past the far end of the sun's box, as the foot of a cliff is when he leaps off it, nothing but he can be in the way
   if (any(lessThan(s.xy, vec2(.004))) || any(greaterThan(s.xy, vec2(.996)))) return 1.;
   float sum = 0.;
   for (int i=0;i<4;i++){
@@ -77,7 +77,7 @@ float sunThrough(vec3 wp, float k, float bias, float r){
 }
 // Two-tap version for hair and grass, evaluated per vertex.
 float sunThin(vec3 wp, float k, float r){
-  vec3 s = (uShadowMat*vec4(wp,1.)).xyz;
+  vec3 s = (uShadowMat*vec4(wp,1.)).xyz; s.z = min(s.z, 1.);
   if (any(lessThan(s.xy, vec2(.004))) || any(greaterThan(s.xy, vec2(.996)))) return 1.;
   vec2 d = vec2(s.z-textureLod(uShadowMap, s.xy+r, 0.).r, s.z-textureLod(uShadowMap, s.xy-r, 0.).r)*uShadowDepth;
   vec2 e = exp(-max(d, 0.)*k);

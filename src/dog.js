@@ -12,7 +12,7 @@ export const LAYER_SHADOW = 1;
 
 // Skylight plus the soft warm bounce his own white chest throws back.
 // Fur sits below the brightest tones, so sunlit white keeps its shape.
-const BOUNCE = '\n#define COAT .74\nvec3 coatAmbient(vec3 n){ return mix(vec3(.36,.335,.26)*uDim, uSkyAmb*1.4, n.y*.5+.55)+fill(n); }\n// Sun on his white chest, thrown back up under his chin.\nvec3 chestGlow(vec3 p, vec3 n){ vec3 d = p-uChin.xyz; return uSunCol*(uChin.w*sat(.25-n.y)*exp(-dot(d,d)*120.)); }\n// Light left among tall grass, less the lower down.\nuniform vec2 uDeep; float inGrass(vec3 p){ return mix(.36, 1., smoothstep(-1.,.25,(p.y-uDeep.x)/uDeep.y)); }';
+const BOUNCE = '\n#define COAT .74\nvec3 coatAmbient(vec3 n){ return mix(vec3(.36,.335,.26)*uDim, uSkyAmb*1.4, n.y*.5+.55)+fill(n); }\n// Sun on his white chest, thrown back up under his chin.\nvec3 chestGlow(vec3 p, vec3 n){ vec3 d = p-uChin.xyz; return uSunCol*(uChin.w*sat(.25-n.y)*exp(-dot(d,d)*120.)); }\n// Light left among tall grass, less the lower down.\nuniform vec2 uDeep, uWet; float soaked(float y){ return uWet.y*smoothstep(uWet.x+.04, uWet.x-.05, y); } float inGrass(vec3 p){ return mix(.36, 1., smoothstep(-1.,.25,(p.y-uDeep.x)/uDeep.y)); }';
 
 const SKIN_VERT = /* glsl */ `
 attribute vec4 aNrm, aCol, aBone, aWt;
@@ -67,7 +67,7 @@ void main(){
 #if defined(BODY) || defined(EAR)
   amb += uSunCol*.3*uPale;
 #endif
-  vec3 c = vC*(uSunCol*wrap*sh + amb*vAo);
+  vec3 c = vC*(1.-.5*soaked(vP.y)*(1.-vWet))*(uSunCol*wrap*sh + amb*vAo);
   c += vC*vec3(.55,.16,.12)*uSunCol*sat(dot(N,uSunDir)*-.4+.35)*.25*sh*vWet; // light bleeding through skin
   float F = .035+.5*pow(1.-sat(dot(N,V)),5.);
   float glint = 1.1;
@@ -92,12 +92,12 @@ layout(location=0) out vec4 o0;
 #define POSED
 #endif
 layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3;
-uniform isampler2D uPts; uniform sampler2D uCol, uNrm, uSkin; uniform vec4 uToy; uniform float uBeard;
+uniform isampler2D uPts; uniform sampler2D uCol, uNrm, uSkin; uniform vec4 uToy; uniform float uBeard; uniform vec2 uWet;
 ${COMMON}${RIG_GLSL}${FUR_GLSL}
 ivec2 cell(int i){ return ivec2(i & 2047, i >> 11); }
 vec4 pt(int i){ return vec4(texelFetch(uPts, cell(i), 0))/32767.; }
 float packNormal(vec3 n){ n /= abs(n.x)+abs(n.y)+abs(n.z); vec2 o = n.z >= 0. ? n.xy : (1.-abs(n.yx))*vec2(n.x>=0.?1.:-1., n.y>=0.?1.:-1.); o = floor((o*.5+.5)*2047.+.5); return o.x*2048.+o.y; }
-mat3 M, Q; vec3 T, root0, q; vec4 root; float L, soft, give; vec3 sway;
+mat3 M, Q; vec3 T, root0, q, clump; vec4 root; float L, soft, give, wet; vec3 sway;
 vec4 point(vec4 a, int k){
   vec3 p = a.xyz; mat3 R = mat3(1.); rig(p, R);
   vec3 still = p; float len = length(still-root0)*uSize; p = uSize*(M*p)+T;
@@ -113,6 +113,7 @@ vec4 point(vec4 a, int k){
     vec3 u; float was = solid(still, uRestA[i], uRestB[i], u);
     p += dir*max(0., min(was, .012*t)*uSize-now);
   }
+  if (wet > 0.) p += clump*wet*t*t*min(1., L*16.);                          // wet hair hangs together in locks
   float floor_ = groundAt(p.xz) + .003 + .012*a.w*float(k==1);
   if (p.y < floor_) { vec3 o = p-q; p.xz += normalize(o.xz+1e-5)*(floor_-p.y)*.35; p.y = floor_; }
   }
@@ -128,8 +129,10 @@ void main(){
   blendBones(bone, w, M, T);
   q = root.xyz; Q = mat3(1.); rig(q, Q); root0 = q; q = uSize*(M*q)+T; q.y = max(q.y, groundAt(q.xz)+.002); Q = M*Q;
   give = 1.-.68*uBeard*gSkull*smoothstep(.105,.055,distance(q,uToy.xyz)/uSize);          // his beard makes room for what he carries
+  wet = uWet.y*smoothstep(uWet.x+.04, uWet.x-.05, q.y); give *= 1.-.34*wet*smoothstep(.02,.06,L);             // and lies close
   ivec4 b = ivec4(bone+.5);
 #ifdef LONG
+  { vec3 g = floor(root.xyz/.034), h = fract(sin(vec3(dot(g,vec3(12.9,78.2,37.7)), dot(g,vec3(39.3,11.1,83.2)), dot(g,vec3(73.1,52.2,9.1))))*4758.5); clump = uSize*(M*((g+.25+.5*h)*.034-root.xyz))*.8; }
   // Gravity re-hangs hair on a part of him that has tipped over. It may bend a hair but never shove it back up its own length,
   // and hair left pointing higher than it was groomed settles down again: otherwise his ruff bristles whenever he lowers his head.
   vec3 lay = normalize(a3.xyz-root.xyz+1e-6), now = Q*lay, hang = vec3(0.,-1.,0.) - Q*vec3(0.,-1.,0.);
@@ -188,7 +191,7 @@ void main(){
   // Roots sit in the shade of the coat, tips are sun-bleached.
   float depth = mix(mix(.30,.66,sat(lum*1.8)), 1., smoothstep(0.,.8,t));
   depth = mix(depth, 1., 1.-smoothstep(.004,.03,L));
-  base *= mix(.9,1.14,rnd)*mix(.94,1.1,t);
+  base *= mix(.9,1.14,rnd)*mix(.94,1.1,t); float wet = soaked(a0.y); base *= mix(vec3(1.), vec3(.50,.45,.40)*(.7+.3*rnd), wet);
   float shK = mix(52., 24., sat(lum*1.3));
   float sun = sunThin(p + N*.002 + uSunDir*.006, shK, .0007);
   float TL = dot(T,uSunDir), TV = dot(T,V), sTL = sqrt(sat(1.-TL*TL)), sTV = sqrt(sat(1.-TV*TV));
@@ -200,7 +203,7 @@ void main(){
   float cosD = TL*TV;
   float s1 = pow(sat(sTL*sTV - (TL+.1+sh)*(TV+.1+sh)), 80.), s2 = pow(sat(sTL*sTV - (TL-.12+sh)*(TV-.12+sh)), 20.);
   float vis = sat(ndl*2.+.6)*sun*depth;
-  c += uSunCol*vis*(s1*.055 + s2*.2*sqrt(base));
+  c += uSunCol*vis*(s1*(.055+.16*wet) + s2*.2*sqrt(base)); c += uSkyAmb*wet*.10*pow(sat(N.y*.5+.5),3.)*ao*t;
   // Backlight glowing through the edge of the coat.
   float back = pow(sat(dot(-V,uSunDir)), 5.), edge = pow(1.-abs(dot(N,V)), 1.5);
   c += uSunCol*sqrt(base)*back*edge*sun*t*(.35+soft)*2.4;
