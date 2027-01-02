@@ -12,6 +12,9 @@ import { GAMES } from './games.js';
 import { LOG, OPEN, nearest, within, spot, walls, light } from './hollow.js';
 import { createLogs, SHOWN } from './log.js';
 import { rosette } from './prizes.js';
+import { Warren } from './warren.js';
+import { createRabbits } from './rabbits.js';
+import { note } from './finds.js';
 import { SIZE } from './anatomy.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -32,16 +35,17 @@ const INSIGHT = 130, logsBy = (x, z) => nearest(x, z, SHOWN).filter((n, i) => i 
 const HANDHELD = '(hover: none) and (pointer: coarse)';
 export function createGame(stage) {
   const { camera, renderer } = stage, world = createWorld(renderer), trees = (x, z, r) => world.trees.block(x, z, r); world.group.visible = false; stage.scene.add(world.group);
-  let lying = logsBy(OPEN.x, OPEN.z), came = { h: lying[0], to: 1 }, pass = null, armed = true, call = 3, logs = null;      // the hollow logs near him, the one he last went in by, and what is happening if he is in one
+  let lying = logsBy(OPEN.x, OPEN.z), came = { h: lying[0], to: 1 }, pass = null, armed = true, call = 3, logs = null, rabbits = null;      // the hollow logs near him, the one he last went in by, and what is happening if he is in one
   let play = null, scene = null, kind = null; const made = {};                    // the game he is at, if any (games.js): its rules, how it is drawn, and its entry in GAMES
   const block = (x, z, r) => { if (play) return play.block(x, z, r, true); let out = trees(x, z, r); for (const h of lying) { const w = walls(h, x, z, r); if (w && (!out || w.gap > out.gap)) out = w; } return out; };
+  const warren = new Warren({ block });                                            // the rabbits of the open meadow
   const him = new Runner({ ground: height, slope, block, deep }), press = new Press(renderer), parting = new Parting(renderer);
   const down = new Set(), mouse = { x: 0, y: 0 }; let leap = false, late = 0, sun = 1, time = 0;
   const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0, up: 0, peek: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();
-  const game = { him, world, view, events: [], glow: 0, get play() { return play; }, get kind() { return kind; }, started: false, onStart: null, onPass: null, asking: false, hollow: 0, get logs() { return lying; }, get passing() { return !!pass; }, level: null, levels: LIGHTER, lighten: (level) => lighten(level) };
+  const game = { him, world, view, warren, events: [], glow: 0, get play() { return play; }, get kind() { return kind; }, started: false, onStart: null, onPass: null, asking: false, hollow: 0, get logs() { return lying; }, get passing() { return !!pass; }, level: null, levels: LIGHTER, lighten: (level) => lighten(level) };
 
   function settle(heading) { Object.assign(view, { yaw: heading, dist: 2.7, y: height(him.x, him.z), wide: 0, lift: 0, turn: 0, tip: 0, idle: 9, fov: 40 }); late = 0; game.started = false; parting.off(); }
-  function begin(at = OPEN) { pass = null; armed = true; came = { h: nearest(at.x, at.z)[0].h, to: 1 }; him.place(at.x, at.z, at.heading); settle(at.heading); down.clear(); touch.clear(); }
+  function begin(at = OPEN) { pass = null; armed = true; came = { h: nearest(at.x, at.z)[0].h, to: 1 }; him.place(at.x, at.z, at.heading); warren.clear(); settle(at.heading); down.clear(); touch.clear(); }
 
   // ---- through the hollow log -------------------------------------------------------
   // He is led through: a body's length in, he trots on into the dark by himself while the lens stays outside. When the page is black, the other
@@ -69,13 +73,13 @@ export function createGame(stage) {
   game.begin = (name) => {
     if (came.h.game !== name) came = { h: nearest(OPEN.x, OPEN.z, 1, name)[0].h, to: 1 };      // opened by its address: he leaves by the log he would have come by
     clear(); kind = GAMES[name]; if (!made[name]) { const rules = new kind.Rules({ block: trees }), drawn = kind.scenery(renderer, rules); world.group.add(drawn); made[name] = { rules, drawn }; }
-    play = made[name].rules; scene = made[name].drawn; play.begin(); scene.hide(); scene.visible = true; game.glow = 0; emerge(play.way, 1);
+    play = made[name].rules; scene = made[name].drawn; play.begin(); rabbits.hide(); scene.hide(); scene.visible = true; game.glow = 0; emerge(play.way, 1);
   };
-  game.end = () => { clear(); emerge(came.h, -came.to); game.started = true; };
+  game.end = () => { clear(); warren.clear(); rabbits.visible = true; emerge(came.h, -came.to); game.started = true; };
   function clear() { play?.end(); scene?.hide(); play = scene = kind = null; }
   game.enter = () => {
-    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); } begin(); lying = logsBy(him.x, him.z); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
-    stage.dog.far = 0.42; stage.post.blur = 0; stage.post.fade = 1; U.uFill.value.setRGB(0, 0, 0); if (matchMedia(HANDHELD).matches) lighten(game.level ?? 1); game.draw(0);
+    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); rabbits = createRabbits(renderer); world.group.add(rabbits); } begin(); rabbits.visible = true; lying = logsBy(him.x, him.z); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
+    stage.dog.far = 0.42; stage.post.blur = 0; stage.post.fade = 1; U.uFill.value.setRGB(0, 0, 0); if (matchMedia(HANDHELD).matches) lighten(game.level ?? 1); game.draw(0); rabbits.ready(() => stage.render(0));
     parting.step(DT, him, 1); parting.off();                                       // so the GPU has it ready before he reaches tall grass
     if (game.level !== null && !game.timed) { game.timed = true; const ms = stage.timeFrame(() => game.draw(0)) / LIGHTER[game.level].cost, fits = LIGHTER.findIndex((l) => ms * l.cost < AIM_MS); lighten(fits < 0 ? LIGHTER.length - 1 : fits); game.draw(0); }
   };
@@ -88,7 +92,7 @@ export function createGame(stage) {
     return false;
   }
   // Puts everything back as the portrait and the film expect it.
-  game.leave = () => { clear(); pass = null; world.group.visible = false; stage.field.visible = true; stage.dog.far = 1; stage.light.onDog = 1; U.uDogShade.value = 1; if (game.level !== null) { stage.pace.slower = null; stage.spend(); } FUR.uTilt.value.set(0, 0); RIG.uDeep.value.set(0, 0); press.off(); parting.off(); down.clear(); };
+  game.leave = () => { clear(); rabbits.hide(); pass = null; world.group.visible = false; stage.field.visible = true; stage.dog.far = 1; stage.light.onDog = 1; U.uDogShade.value = 1; if (game.level !== null) { stage.pace.slower = null; stage.spend(); } FUR.uTilt.value.set(0, 0); RIG.uDeep.value.set(0, 0); press.off(); parting.off(); down.clear(); };
 
   // ---- what the player is asking for --------------------------------------------
   game.key = (code, on) => {
@@ -118,11 +122,11 @@ export function createGame(stage) {
     him.events.length = 0; game.events = []; if (play) play.events.length = 0; late = Math.min(late + dt, 0.12); time += dt; lying = play ? around(play.logs) : pass ? [pass.h, ...logsBy(him.x, him.z).filter((h) => h !== pass.h)].slice(0, SHOWN) : logsBy(him.x, him.z);
     while (late >= DT - 1e-6) {
       let ask = input ?? asked(); mindLog(); game.asking = !pass && !!(ask.forward || ask.back || ask.turn || ask.jump); if (!game.started && game.asking) { game.started = true; if (play) play.running = true; game.onStart?.(); }
-      if (pass) ask = led(); if (play) play.dash = !!ask.dash; him.step({ ...ask, eye, most: Math.min(ask.limit ?? Infinity, play?.pace(him) ?? Infinity) }); play?.step(him); late -= DT; if (input) input = { ...input, jump: false };
+      if (pass) ask = led(); if (play) play.dash = !!ask.dash; him.step({ ...ask, eye, most: Math.min(ask.limit ?? Infinity, play?.pace(him) ?? Infinity) }); play?.step(him); if (!play) warren.step(him); late -= DT; if (input) input = { ...input, jump: false };
     }
     if (play) for (const e of play.events) { if (e.type === 'home' || e.type === 'done') game.glow = 1; scene.cheer(e, time + 40); }
     if (!play && (call -= dt) < 0) { const h = lying[0]; call = 4 + Math.random() * 6; if (Math.hypot(h.x - him.x, h.z - him.z) < 80) game.events.push({ ...GAMES[h.game].call(), x: h.x, z: h.z }); }    // what is at the other end can be heard
-    if (play) game.events.push(...play.events);
+    if (play) game.events.push(...play.events); else { for (const e of warren.events) { if (e.type === 'caught') { note('rabbits', e.coat); him.bark(0.9); } rabbits.cheer(e, time + 40); } game.events.push(...warren.events); warren.events.length = 0; }
     game.glow *= Math.exp(-dt * 1.6); parting.step(dt, him, him.deep); follow(dt);
     if (game.level !== null && thin !== LIGHTER[game.level].grass) { const to = LIGHTER[game.level].grass; world.thin(thin = to < thin ? Math.max(to, thin - dt * 0.25) : Math.min(to, thin + dt * 0.25)); }
   };
@@ -155,8 +159,8 @@ export function createGame(stage) {
     for (const p of him.prints) { const k = clamp((him.t - p.at + 0.04) / 0.06, 0, 1) * (p.left === null ? 1 : spring(him.t - p.left)); if (Math.abs(k) > 0.03 && Math.abs(p.x - cx) < 7 && Math.abs(p.z - cz) < 7) press.add(p.x + Math.sin(p.yaw) * 0.012, p.z + Math.cos(p.yaw) * 0.012, 0.058 * SIZE, 0.076 * SIZE, p.yaw, 0.85 * k); }
     if (n.high < 0.12) for (const L of him.legs) if (!L.down) { const s = clamp(Math.abs(n.speed) / 2, 0.15, 1), f = Math.sign(n.speed || 1); press.add(L.pos.x, L.pos.z, 0.08, 0.13, n.heading, 0.2 * s, Math.sin(n.heading) * 0.8 * s * f, Math.cos(n.heading) * 0.8 * s * f); }
     if (n.seat > 0.05) press.add(n.x - Math.sin(n.heading) * 0.2 * SIZE, n.z - Math.cos(n.heading) * 0.2 * SIZE, 0.25 * SIZE, 0.30 * SIZE, n.heading, 0.7 * n.seat);
-    if (play) for (const s of play.lying) if (Math.abs(s.x - cx) < 7 && Math.abs(s.z - cz) < 7) press.add(s.x, s.z, s.wide, s.long, s.heading, 0.45);
-    press.draw(origin); world.update(cx, cz, camera, n.y + 0.45 * SIZE); logs.show(lying, cx, cz); scene?.show(play, cx, cz, camera, game.glow, game.level !== null); stage.render(t + 40);
+    for (const s of (play ?? warren).lying) if (Math.abs(s.x - cx) < 7 && Math.abs(s.z - cz) < 7) press.add(s.x, s.z, s.wide, s.long, s.heading, 0.45);
+    press.draw(origin); world.update(cx, cz, camera, n.y + 0.45 * SIZE); logs.show(lying, cx, cz); if (!play) rabbits.show(warren, cx, cz, camera, t + 40, game.level !== null); scene?.show(play, cx, cz, camera, game.glow, game.level !== null); stage.render(t + 40);
     return n;
   };
   return game;

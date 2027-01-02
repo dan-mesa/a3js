@@ -87,6 +87,13 @@ svg { fill: currentColor; display: block; }
 .tally, .mark > div { transition: opacity 0.35s; }
 .busy :is(.tally, .mark > div) { opacity: 0; }
 .finding .map { width: 78px; height: 78px; }
+.side { position: relative; }
+/* What he has found in the meadow, under the map. */
+.tally .got { display: none; position: absolute; top: 100%; left: 0; right: 0; justify-content: center; gap: 8px; margin: 7px 0 0; }
+.finding .got { display: flex; }
+.got span { display: flex; align-items: center; gap: 4px; }
+.got svg { width: 21px; height: 21px; filter: drop-shadow(0 1px 3px rgb(22 26 14 / 0.6)); }
+.got b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .finding .points, .tally:not(.finding) .find { display: none; }
 .tally .find { display: flex; flex-direction: column; gap: 9px; margin: 0; }
 .find > span { display: flex; align-items: center; gap: 9px; transition: opacity 0.3s; }
