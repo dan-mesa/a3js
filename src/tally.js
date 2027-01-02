@@ -50,8 +50,8 @@ export function createTally() {
     if (out) { const side = (p.behind ? -1 : 1) * (p.x - W / 2) < 0 ? -1 : 1; x = side < 0 ? x0 : W - x0; y = H * 0.42; $('point').style.transform = `rotate(${side < 0 ? 180 : 0}deg)`; } else y = clamp(y, y0, H * 0.6);
     mark.classList.toggle('out', out); mark.classList.toggle('left', out && x < W / 2); mark.classList.toggle('lined', to.lined); mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; set('away', `${out_ ? 'Way out, ' : ''}${Math.round(max(0, d - near))} m`);
   }
-  // What is said of the rabbits. The first he puts up when he has never caught one says what to do about it.
-  const told = (e) => (e.type === 'caught' ? { text: e.text, look: 'big' } : e.type === 'bolt' && e.first && !found('rabbits').n ? { text: 'A rabbit! Sprint after it', look: 'slow' } : e.type === 'under' && e.close ? { text: 'Gone to ground', look: 'bad' } : null);
+  // What is said of the rabbits, and of what he digs up. The first he puts up when he has never caught one says what to do about it.
+  const told = (e) => (e.type === 'caught' ? { text: e.text, look: 'big' } : e.type === 'bolt' && e.first && !found('rabbits').n ? { text: 'A rabbit! Sprint after it', look: 'slow' } : e.type === 'under' && e.close ? { text: 'Gone to ground', look: 'bad' } : e.type === 'scent' && found('bones').n < 3 ? { text: 'A scent! Follow the wisps', look: 'slow' } : e.type === 'dug' ? { text: e.text, look: 'big' } : null);
   function showCard(rules) {
     $('brief').classList.add('gone'); const T = rules.tally;
     const { was, best, better } = award(NAMES.find((n) => GAMES[n] === on), T);
@@ -70,8 +70,8 @@ export function createTally() {
       if (finding) {                                                             // the nearest log for each game, nearest first
         const all = NAMES.map((n) => ({ n, ...nearest(him.x, him.z, 1, n)[0] })).filter((l) => l.h).sort((p, q) => Math.round(p.d) - Math.round(q.d));   // in whole metres, or the order would be down to chance where he sets out
         for (const n of NAMES) { const i = all.findIndex((l) => l.n === n), el = $(`to-${n}`).closest('[data-game]'); el.style.order = i; el.hidden = i < 0; }
-        all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run in' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h), warren.rabbits); count('rabbits');
-        for (const e of events) { const say = told(e); if (say) { pop(say.text, { x: e.x, y: e.y + 0.9, z: e.z }, camera, say.look); if (e.type === 'caught') { const s = $('got-rabbits'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); } } }
+        all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run in' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h), warren.rabbits); count('rabbits'); count('bones');
+        for (const e of events) { const say = told(e); if (say) { pop(say.text, { x: e.x, y: e.y + 0.9, z: e.z }, camera, say.look); if (e.type === 'caught' || e.type === 'dug') { const s = $(e.type === 'dug' ? 'got-bones' : 'got-rabbits'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); } } }
       }
       if (!on) return; const T = play.tally, board = on.board;
       if (!card.hidden) { if (!asking) { rested = true; off = 0; } else if (rested && (off += dt) > 0.5) card.hidden = true; }       // it goes if he sets off again

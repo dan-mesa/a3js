@@ -1,7 +1,7 @@
 # Dog in a field
 
 A realtime three.js portrait of a dog in a sunny field, with the camera orbiting him,
-a 47-second film he stars in, and an endless meadow to run him around, with rabbits to chase and, at the far ends of its hollow logs, ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal. Press **Play the film** or **Play the game** under him.
+a 47-second film he stars in, and an endless meadow to run him around, with rabbits to chase, things to dig up and, at the far ends of its hollow logs, ten stray sheep to herd, a show ring to run, a runaway kite to chase, flying discs to catch, a lost toy to sniff out and a picnic to steal. Press **Play the film** or **Play the game** under him.
 
 There are two dogs so far: Arlo, a red merle Australian Shepherd, and Wolfie, a big cream doodle with a silver saddle. The arrows at either side, the arrow keys, the dots, a swipe or a sideways scroll
 move along to the next one, and whoever is on the screen is who you watch and play as. The browser remembers who was last; `?dog=wolfie` opens on him.
@@ -130,7 +130,16 @@ They show on the round map as dots in their own colours, and how many he has cau
 
 - `src/warren.js` is where they live and what goes on in their heads, and draws nothing. `COATS` is how common and how fast each kind is, `FLIGHT` how near he can come, `TIRES` and `TIRED` how they slow in a long chase, `JINK` how they dodge, and `CELL` and `OUT` how far apart warrens and their burrows are.
 - `src/rabbits.js` draws them and their burrows. `LEVELS` sets how far off each is drawn more simply. They cast shadows only while one is within 30 metres, and nothing is worked out for any farther off than `LIVE`.
-- `src/finds.js` keeps what he has found in the meadow. Anything else there is to find can use it: `note(what, kind)` adds one, and `found(what)` says how many.
+- `src/finds.js` keeps what he has found in the meadow, for each dog. Anything else there is to find can use it: `note(what, kind, spot)` adds one, `found(what)` says how many, and `taken(what, spot)` whether he has already had what was at a place. `his` names a place to keep anything that is a dog's own.
+
+### Buried things
+
+Things lie buried all over the open meadow, the first of them beside the first log he faces. When he comes within reach of one's scent, blue wisps show the way to it, as they do in Lost Bramble. Brought near at less than a sprint he slows, digs by himself and comes up with what was there: usually a bone, and sometimes a lost ball, a horseshoe, an old boot, a golden key or, rarely, a crown.
+The hole stays, and nothing is ever found in the same place twice. Wolfie, with the better nose, picks up a scent from farther off. How many he has dug up is under the map, and the pause screen shows one of everything he has found, rabbits too, and a shadow for each he has yet to.
+
+- `src/bury.js` is where they lie, their scent and the digging, and draws nothing. `THINGS` is what there is and how common, `CELL` how far apart, `ROUND_IT` and `DOWN` how far the scent reaches, `FROM`, `BRAKE` and `SLOW` how he pulls up, `REACH` how near he must come, and `DUG` to `KEEP` how long each part of it takes.
+- `src/treasure.js` draws the earth, the hole, the clods and what he brings up. `MAKE` builds each of the things. The wisps are those of `src/wool.js`.
+- `src/shelf.js` is the collection on the pause screen.
 
 ### The hollow logs
 
@@ -148,7 +157,7 @@ The best rosette the dog has won at a game hangs from the signposts of every log
   and choose `turn` again so that the logs lie along their slopes and not across them: for six, 3.40 does best.
   Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
 - `src/log.js` draws the log at three levels of detail, its ivy and signposts, and the kite, which flies higher and larger the farther off he is.
-- `src/prizes.js` keeps each dog's best round and best rosette of each game in the browser, under his id. Arlo's are under the names used before there was a second dog, so nothing won then is lost. `his` names a place to keep anything else that is a dog's own. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
+- `src/prizes.js` keeps each dog's best round and best rosette of each game in the browser, under his id. Arlo's are under the names used before there was a second dog, so nothing won then is lost. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
 - `src/games.js` lists the games: the rules and scenery of each, its name, and what it puts on the screen. The top of the file says what a new one needs.
 - In `src/game.js`, `mindLog` notices him going in, `led` walks him through while the camera waits outside, and `emerge` brings him out at the other end.
 
@@ -253,6 +262,7 @@ Each of the checks below runs for Arlo. Put `DOG=wolfie` in front to run it for 
 - `node tools/paw-check.mjs` measures how far planted paws slide, in millimetres.
 - `node tools/run-check.mjs` drives the live dog through every gait, on the flat, on hills and in tall grass, and reports how far planted paws slide, how far his legs overstretch, and the sharpest jolt.
 - `node tools/rabbit-check.mjs 60 0.25 rush` chases 60 rabbits with a simple player who steers 0.25 seconds late, and prints how many it caught. Put `stalk` for one who walks up to them first, or `run` for one who never sprints, who should catch none. Run it after changing anything in `src/warren.js` or how he moves.
+- `node tools/bone-check.mjs 4 4` roams the meadow for 4 minutes, 4 times over, with a simple player who follows any scent he comes across, and prints how many things it dug up and how long each took. Run it after changing anything in `src/bury.js`.
 - `node tools/herd-check.mjs 25 1` plays 25 rounds of herding, starting from seed 1, with a simple player, and prints the time, score and rosette of each. Run it after changing anything in `src/herd.js`.
 - `node tools/ring-check.mjs 12 0.12` runs 12 rounds of the show ring with a simple player whose jumps are up to 0.12 seconds out, and prints the same. Run it after changing anything in `src/ring.js`.
 - `node tools/chase-check.mjs 16 0.3` chases the kite 16 times with a simple player who leaps up to 0.3 seconds after the ring turns gold, and prints the same. Run it after changing anything in `src/chase.js`.
