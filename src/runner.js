@@ -3,7 +3,7 @@
 // Places are world metres in ordinary JavaScript numbers; show() takes the drawing origin off, so he can run as far as he likes.
 import * as THREE from 'three';
 import { BONES, BONE, LEG_NAMES } from './skeleton.js';
-import { headToWorld } from './anatomy.js';
+import { DOG, SIZE, onFace, whenDog } from './anatomy.js';
 import { Pose, RIG, FUR, SHUT } from './rig.js';
 import { POSTURES, CONTROLS, solveBody, pawState } from './body.js';
 import { Spring, Coat, trotness, strideLength, duty, landing, CARRY_JAW, BITE_JAW } from './actor.js';
@@ -23,6 +23,8 @@ const paceFor = (held) => (held < TROT_AFTER ? PACE.walk : held < RUN_AFTER ? PA
 const heldFor = (v) => (v > 3.2 ? RUN_AFTER : v > 1.5 ? TROT_AFTER : 0);      // let go and press again, and he picks up from the gait he is in
 
 // ---- gaits ---------------------------------------------------------------------
+// All of these are for a dog of Arlo's size. One larger by SIZE moves as Arlo would at a speed smaller by SIZE, in strides longer by SIZE, so the speeds
+// above are the same for every dog and the games are as hard for each.
 // The walk and trot are the film's. Above about 3.5 m/s they give way to a gallop: hind feet, a long reach, front feet, then everything gathered.
 const runness = (v) => ss(3.3, 4.6, v);
 const stride = (v) => lerp(strideLength(v), 0.55 + 0.245 * v, runness(v));
@@ -45,13 +47,13 @@ function along(keys, u, k) {
   return a[k] * (2 * x3 - 3 * x2 + 1) + ma * (x3 - 2 * x2 + x) + b[k] * (3 * x2 - 2 * x3) + mb * (x3 - x2);
 }
 
-const HEAD_AIM = V(...headToWorld([0, 0.01, 0.06]));
+const HEAD_AIM = V(); whenDog(() => HEAD_AIM.set(...onFace([0, 0.01, 0.06])));
 const EXTRA = ['x', 'y', 'z', 'heading', 'ground', 'tiltX', 'tiltZ', 'speed', 'high', 'jaw', 'swing', 'tongue', 'lid', 'earL', 'earR', 'aimL', 'aimR', 'gazeX', 'gazeY', 'breath', 'seat', 'bend'];
-const AT = Object.fromEntries(EXTRA.map((k, i) => [k, BONES.length * 10 + i])), SIZE = BONES.length * 10 + EXTRA.length;
+const AT = Object.fromEntries(EXTRA.map((k, i) => [k, BONES.length * 10 + i])), LENGTH = BONES.length * 10 + EXTRA.length;
 
 export class Runner {
   // ground(x, z) is the height of the land; block(x, z, r) says what he has walked into, or null; deep(x, z) how tall the grass is, 0 to 1.
-  constructor({ ground, slope, block = () => null, deep = () => 0 }) { this.deepAt = deep; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(SIZE); this.was = new Float64Array(SIZE); this.place(0, 0, 0); }
+  constructor({ ground, slope, block = () => null, deep = () => 0 }) { this.deepAt = deep; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(LENGTH); this.was = new Float64Array(LENGTH); this.place(0, 0, 0); }
   place(x, z, heading) {
     Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z) });
     // What a game may ask of him, each 0 to 1: his nose to the ground, how keen he is (it shows in his tail), something held in his mouth, and a bite on it; and how low he goes, to creep.
@@ -75,14 +77,14 @@ export class Runner {
   #print(L) { this.prints.push(L.print = { x: L.pos.x, z: L.pos.z, yaw: L.yaw, at: this.t, left: null }); }
   // Where a foot should come down: `stance` seconds later he will have passed over it, turning as he goes.
   #rest(i, v, spin, stance, pace = Math.abs(v)) {
-    const front = i < 2, s = i % 2 ? -1 : 1, w = clamp(pace / 2, 0, 1), r = runness(pace), sit = this.seat ? soft(this.seat) : 0, P = POSTURES.sit;
+    const front = i < 2, s = i % 2 ? -1 : 1, w = clamp(pace / 2, 0, 1), r = runness(pace / SIZE), sit = this.seat ? soft(this.seat) : 0, P = POSTURES.sit;
     const k = front ? 'f' : 'b', at = (c) => lerp(S[k + c], P[k + c], sit);
-    const bx = s * lerp(at('x'), lerp(front ? 0.052 : 0.058, front ? 0.050 : 0.074, r), w), bz = at('z') + s * at('s') * (1 - w) + lerp((front ? -0.035 : 0.015) * w, front ? -0.105 : 0.085, r);
-    const a = spin * stance / 2, c = Math.cos(a), n = Math.sin(a), PIVOT = -0.09;                              // he turns about his middle
+    const bx = SIZE * s * lerp(at('x'), lerp(front ? 0.052 : 0.058, front ? 0.050 : 0.074, r), w), bz = SIZE * (at('z') + (front ? 0 : DOG.hind) + s * at('s') * (1 - w) + lerp((front ? -0.035 : 0.015) * w, front ? -0.105 : 0.085, r));
+    const a = spin * stance / 2, c = Math.cos(a), n = Math.sin(a), PIVOT = -0.09 * SIZE;                              // he turns about his middle
     return { x: c * bx + n * (bz - PIVOT), z: PIVOT - n * bx + c * (bz - PIVOT) + v * stance / 2 };
   }
   #lift(i, T, lift) {
-    const L = this.legs[i], r = this.#own(L.pos), P = this.paws[i]; Object.assign(L, { down: false, u: 0, T, dur: T, fx: r.x, fz: r.z, y0: Math.max(0, L.pos.y - this.ground(L.pos.x, L.pos.z)), curl0: P.curl, pitch0: P.pitch, turn0: wrap(L.yaw - this.heading), lift: lift * (1 + 0.45 * this.deep) });
+    const L = this.legs[i], r = this.#own(L.pos), P = this.paws[i]; Object.assign(L, { down: false, u: 0, T, dur: T, fx: r.x, fz: r.z, y0: Math.max(0, L.pos.y - this.ground(L.pos.x, L.pos.z)), curl0: P.curl, pitch0: P.pitch, turn0: wrap(L.yaw - this.heading), lift: lift * SIZE * (1 + 0.45 * this.deep) });
     if (L.print) { L.print.left = this.t; L.print = null; }
   }
   #plant(i) { const L = this.legs[i]; L.down = true; L.pos.y = this.ground(L.pos.x, L.pos.z); this.#print(L); }
@@ -101,15 +103,15 @@ export class Runner {
     this.deep += (this.deepAt(this.x + Math.sin(this.heading) * 0.3, this.z + Math.cos(this.heading) * 0.3) - this.deep) * (1 - Math.exp(-dt * 4)); const D_ = this.deep; if (want > 0) want *= 1 - 0.15 * D_ * clamp(want / 4, 0.3, 1);
     const before = this.v, sp = Math.abs(this.v);
     if (!this.air) this.v = toward(this.v, want, (sprint ? 5.5 : this.v < 1.2 ? 2.6 : this.v < 2.7 ? 1.9 : 2.8) * dt, (sp > PACE.run && most < sp ? 14 : back ? 7 : lerp(2.4, 4.6, clamp(sp / 7, 0, 1))) * dt);      // held back at a sprint, as in a log, he pulls up hard
-    const v = this.v, speed = Math.abs(v), k = trotness(speed), r = runness(speed);
+    const v = this.v, speed = Math.abs(v), easy = speed / SIZE, k = trotness(easy), r = runness(easy);
     const pivoting = turn !== 0 && speed < 0.2 && !want && free;
     const spin = (free ? turn : 0) * (pivoting ? 2.1 : lerp(2.1, 1.35, clamp(speed / 7, 0, 1))) * (v < -0.1 ? -0.6 : 1) * (this.air ? 0.35 : 1);
     this.spin += (spin - this.spin) * (1 - Math.exp(-dt * 8)); this.turning += (turn - this.turning) * (1 - Math.exp(-dt * 6));
     // Turn about his middle rather than his chest, then go.
-    const mid = -0.09, h0 = this.heading; this.heading += this.spin * dt;
+    const mid = -0.09 * SIZE, h0 = this.heading; this.heading += this.spin * dt;
     this.x += (Math.sin(h0) - Math.sin(this.heading)) * mid + Math.sin(this.heading) * v * dt; this.z += (Math.cos(h0) - Math.cos(this.heading)) * mid + Math.cos(this.heading) * v * dt;
     for (const reach of [0.42, -0.1]) {                                       // nose, then body
-      const sx = Math.sin(this.heading), sz = Math.cos(this.heading), hit = this.block(this.x + sx * reach, this.z + sz * reach, reach > 0 ? 0.10 : 0.17); if (!hit) continue;
+      const sx = Math.sin(this.heading), sz = Math.cos(this.heading), hit = this.block(this.x + sx * reach * SIZE, this.z + sz * reach * SIZE, (reach > 0 ? 0.10 : 0.17) * SIZE); if (!hit) continue;
       const head = -(sx * hit.x + sz * hit.z) * Math.sign(v || 1), give = Math.min(hit.gap, 0.05 + speed * dt); this.x += hit.x * give; this.z += hit.z * give;
       if (head > 0.2) { this.v *= 1 - Math.min(1, head * head * dt * 14); this.held = Math.min(this.held, heldFor(this.v)); }
     }
@@ -132,9 +134,9 @@ export class Runner {
 
     // ---- feet ---------------------------------------------------------------------------
     const moving = want !== 0 || speed > 0.07; if (moving && !this.going) this.phase = v < 0 || want < 0 ? 0.6 : 0.10; this.going = moving;
-    const rate = Math.max(speed, 0.30) / stride(speed), stance = share(speed), falls = this.falls; if (this.going && !this.air) this.phase += rate * dt;
+    const rate = Math.max(speed, 0.30) / (SIZE * stride(easy)), stance = share(easy), falls = this.falls; if (this.going && !this.air) this.phase += rate * dt;
     // From one gait to the next the order of his feet shifts over a stride or two, never so fast that a planted foot is left behind.
-    footfalls(speed, this.order).forEach((to, i) => { falls[i] = this.air || !this.going ? to : toward(falls[i], to, 0.22 * rate * dt, 0.9 * rate * dt); });
+    footfalls(easy, this.order).forEach((to, i) => { falls[i] = this.air || !this.going ? to : toward(falls[i], to, 0.22 * rate * dt, 0.9 * rate * dt); });
     if (landed) {
       this.phase = Math.floor(this.phase) + 1 + falls[0]; this.dip.v[0] -= landed * 0.62; this.dip.v[1] -= landed * 0.40;        // forefeet first
       this.legs.forEach((L, i) => { const o = this.#own(L.pos); L.fx = o.x; L.fz = o.z; if (i === 0 || (i === 1 && !(r > 0.5))) this.#plant(i); else this.#lift(i, i < 2 ? 0.05 : 0.10, 0.02); });
@@ -144,7 +146,7 @@ export class Runner {
     // ---- body -------------------------------------------------------------------------------
     const c = {}, w = clamp(speed / 0.5, 0, 1), sit = soft(this.seat);
     CONTROLS.forEach((n, i) => { const [a, b, d, e] = CARRIAGE; c[n] = this.smooth.step(i, lerp(lerp(lerp(lerp(a[n], b[n], w), d[n], k), e[n], r), POSTURES.sit[n], sit), dt); });
-    const g = w * (1 - this.airy) * (v < 0 ? 0.6 : 1), ph = this.phase * TAU, low = duty(speed) / 2 * TAU, beat = (at) => Math.cos(ph - at * TAU), mix = (a, b, d) => g * lerp(lerp(a, b, k), d, r);
+    const g = w * (1 - this.airy) * (v < 0 ? 0.6 : 1), ph = this.phase * TAU, low = duty(easy) / 2 * TAU, beat = (at) => Math.cos(ph - at * TAU), mix = (a, b, d) => g * lerp(lerp(a, b, k), d, r);
     const hipsUp = mix(0.0055 * Math.cos(2 * (ph - 0.32 * TAU)), -0.0125 * Math.cos(2 * (ph - low) - 0.35), 0.030 * beat(0.70));
     c.cy += mix(0.0055 * Math.cos(2 * (ph - 0.07 * TAU)), -0.0135 * Math.cos(2 * (ph - low)), 0.032 * beat(0.14)); c.hy += hipsUp;
     c.pw += mix(0.075, 0.045, 0) * Math.cos(ph - low + Math.PI) + g * r * 0.03 * beat(0.1); c.cw += -mix(0.05, 0.035, 0) * Math.cos(ph - low + Math.PI + lerp(0.6, 0, k)) + g * r * 0.03 * beat(0.6);
@@ -155,7 +157,7 @@ export class Runner {
     const fold = g * r * beat(0.93); c.arch += 0.030 * fold; c.len -= 0.040 * fold; c.pp -= 0.24 * fold; c.cz += 0.012 * fold;
     c.np -= D_ * lerp(0.10 * w, 0.30, r); c.hdp += D_ * lerp(0.03 * w, 0.12, r); c.cy += D_ * g * (0.004 + r * 0.014 * beat(0.14)); c.hy += D_ * g * (0.003 + r * 0.013 * beat(0.70));
     // Bend round corners, lean in, and tip with acceleration.
-    const bend = clamp(speed > 0.3 ? this.spin / speed : this.spin * 0.9, -2.2, 2.2) * (pivoting ? 0.8 : w) * (v < 0 ? -1 : 1), lean = clamp((v * this.spin) / 9.8, -0.30, 0.30) * 0.8;
+    const bend = clamp(speed > 0.3 ? this.spin / easy : this.spin * 0.9, -2.2, 2.2) * (pivoting ? 0.8 : w) * (v < 0 ? -1 : 1), lean = clamp((v * this.spin) / 9.8, -0.30, 0.30) * 0.8;
     c.cw += bend * 0.10; c.pw -= bend * 0.09; c.cr -= lean; c.pr -= lean; c.nw += bend * 0.16 + this.turning * 0.14; c.hdw += bend * 0.20 + this.turning * 0.24;
     const shove = this.push.step(0, clamp((v - before) / dt, -5, 5), dt); c.cz += shove * 0.006; c.cy -= Math.max(-shove, 0) * 0.005; c.hy -= Math.max(shove, 0) * 0.005;
     // Gathering to jump, stretched out in the air, and folding as he lands.
@@ -168,7 +170,8 @@ export class Runner {
     if (this.low) { const n = this.low * (1 - this.airy) * (1 - 0.7 * this.nose); c.cy -= 0.070 * n; c.hy -= 0.052 * n; c.np += 0.34 * n; c.nl += 0.05 * n; c.hdp -= 0.02 * n; c.tl -= 0.45 * n; c.cz += 0.012 * n; }
     // The land under each end of him.
     const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.slope(this.x + sx * mid, this.z + sz * mid);
-    c.cy += (this.ground(this.x + sx * 0.10, this.z + sz * 0.10) - under) * held; c.hy += (this.ground(this.x - sx * 0.27, this.z - sz * 0.27) - under) * held;
+    const fore = 0.10 * SIZE, aft = -0.27 * SIZE;
+    c.cy += (this.ground(this.x + sx * fore, this.z + sz * fore) - under) * held / SIZE; c.hy += (this.ground(this.x + sx * aft, this.z + sz * aft) - under) * held / SIZE;
     const side = (tilt.x * sz - tilt.z * sx) * held; c.cr += side * 0.3; c.pr += side * 0.35;
 
     // ---- breath, face and attention -----------------------------------------------------------
@@ -211,7 +214,7 @@ export class Runner {
 
   // Feet on the ground, each either planted or swinging to its next place.
   #tread(rate, stance, falls, pivoting, landed) {
-    const dt = DT, v = this.v, speed = Math.abs(v), k = trotness(speed), r = runness(speed), longest = lerp(0.36, 0.30, k), stood = stance / rate;
+    const dt = DT, v = this.v, speed = Math.abs(v), k = trotness(speed / SIZE), r = runness(speed / SIZE), longest = lerp(0.36, 0.30, k), stood = stance / rate;
     const start = [];
     if (!this.going) {                                                        // standing: square up, or shuffle round, one diagonal pair at a time
       const off = this.legs.map((L, i) => { const g = this.#rest(i, 0, this.spin, 0.2), o = this.#own(L.pos); return L.down ? Math.hypot(g.x - o.x, g.z - o.z) : -1; });
@@ -236,7 +239,7 @@ export class Runner {
       L.x = lerp(L.fx, to.x, ease); L.z = L.fz * (2 * u3 - 3 * u2 + 1) + m * (u3 - 2 * u2 + u) + to.z * (3 * u2 - 2 * u3) + m * (u3 - u2);
       this.#world(L.x, L.z, L.pos); L.yaw = this.heading + L.turn0 * (1 - ease);
       if (u >= 1) { this.#plant(i); this.#say('step', speed < 0.4 ? 0.22 : lerp(lerp(0.35, 0.6, clamp(speed / 2, 0, 1)), 1, r), L.pos); P.pos.copy(L.pos); P.yaw = L.yaw; P.curl = P.pitch = 0; P.down = 1; return; }
-      const f = clamp(L.lift / 0.06, 0, 1.3) * clamp(Math.hypot(to.x - L.fx, to.z - L.fz) / 0.1, 0.4, 1), arc = Math.sin(Math.PI * Math.pow(u, 0.78)) ** 1.25;
+      const f = clamp(L.lift / (0.06 * SIZE), 0, 1.3) * clamp(Math.hypot(to.x - L.fx, to.z - L.fz) / 0.1, 0.4, 1), arc = Math.sin(Math.PI * Math.pow(u, 0.78)) ** 1.25;
       L.pos.y += L.lift * arc + L.y0 * (1 - ease); P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
       P.pitch = Math.max(L.pitch0 * (1 - ss(0, 0.25, u)), 0) + f * 0.75 * Math.sin(Math.PI * clamp(u / 0.72, 0, 1)) - 0.16 * f * ss(0.6, 0.86, u) * (1 - ss(0.93, 1, u));
       P.curl = L.curl0 * (1 - ss(0, 0.3, u)) + f * lerp(0.68, i < 2 ? 0.85 : 0.55, r) * Math.sin(Math.PI * clamp(u / 0.85, 0, 1)) ** 1.3;
@@ -245,9 +248,9 @@ export class Runner {
   // Feet in the air during a jump.
   #fly(L, i, u) {
     const front = i < 2, keys = LEAP[front ? 0 : 1], P = this.paws[i], t = this.air.t, e = 1 - ss(0, front ? 0.10 : 0.16, t), s = i % 2 ? -1 : 1, lag = s * (front ? 0.02 : -0.02);
-    const z = (front ? S.fz : S.bz) + along(keys, u, 1) + lag, x = s * (front ? 0.062 : 0.072);
-    L.x = lerp(x, L.fx, e); L.z = lerp(z, Math.max(L.fz - this.v * t * 0.5, -0.62), e); this.#world(L.x, L.z, L.pos); const land = L.pos.y;
-    L.pos.y = Math.max(land, this.Y + lerp(along(keys, u, 2), L.y0, e)); L.yaw = this.heading; P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
+    const z = SIZE * ((front ? S.fz : S.bz + DOG.hind) + along(keys, u, 1) + lag), x = SIZE * s * (front ? 0.062 : 0.072);
+    L.x = lerp(x, L.fx, e); L.z = lerp(z, Math.max(L.fz - this.v * t * 0.5, -0.62 * SIZE), e); this.#world(L.x, L.z, L.pos); const land = L.pos.y;
+    L.pos.y = Math.max(land, this.Y + lerp(along(keys, u, 2) * SIZE, L.y0, e)); L.yaw = this.heading; P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
     P.curl = lerp(along(keys, u, 3), P.curl, e * 0.8); P.pitch = lerp(along(keys, u, 4), P.pitch, e * 0.8);
   }
 

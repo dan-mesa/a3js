@@ -8,7 +8,7 @@ import { endless, own } from './world.js';
 import { height, origin, LAWN } from './terrain.js';
 import { pose } from './stage.js';
 import { BONE } from './skeleton.js';
-import { headToWorld } from './anatomy.js';
+import { onFace, whenDog } from './anatomy.js';
 import { LAY, petals, dark, createCast, createArrow } from './bunting.js';
 import { GEESE, RAYS, FOODS, BASKET, PARASOL } from './picnic.js';
 
@@ -184,7 +184,7 @@ export function createGeese(renderer) {
   const glyphs = new THREE.CanvasTexture(sheetC), card = new THREE.PlaneGeometry(1, 1), signs = birds.map(() => { const u = { uGlyph: { value: glyphs }, uOver: { value: V() }, uSign: { value: V() } }; const m = add(card, { uniforms: u, transparent: true, depthTest: false, depthWrite: false, vertexShader: `uniform vec3 uOver, uSign; varying vec2 vQ; ${COMMON} void main(){ vQ=position.xy+.5; float away=distance(uOver,cameraPosition), s=max(.42,away*.052)*uSign.z; vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), U=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); gl_Position=projectionMatrix*viewMatrix*vec4(uOver+(R*position.x+U*(position.y+.5))*s,1.); }`,
     fragmentShader: `uniform sampler2D uGlyph; uniform vec3 uSign; varying vec2 vQ; void main(){ vec4 t=texture2D(uGlyph,vec2((vQ.x+uSign.x)*.5,vQ.y)); if(t.a<.02) discard; vec3 full=mix(vec3(1.6,.62,.04),vec3(1.9,.10,.04),uSign.x), c=mix(vec3(.93,.91,.84),full,step(vQ.y,mix(.10,.92,uSign.y))); gl_FragColor=vec4(mix(vec3(.03,.025,.02),c,smoothstep(.35,.65,t.g)),t.a); }` }, 20); return { u, m, big: 0 }; });
 
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), axis = V(), UP = V(0, 1, 0), e = new THREE.Euler(), mouth = V(...headToWorld([0, -0.03, 0.085])), hold = V(), across = new THREE.Quaternion(); let then = 0, glow = 0;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Quaternion(), axis = V(), UP = V(0, 1, 0), e = new THREE.Euler(), mouth = V(), hold = V(), across = new THREE.Quaternion(); let then = 0, glow = 0; whenDog(() => mouth.set(...onFace([0, -0.03, 0.085])));
   const HELD = { sandwich: [-0.085, 0.085], cheese: [-0.105, 0.095], pie: [-0.070, 0.115], melon: [-0.105, 0.070] };      // how far down and out from his mouth the middle of each is
   const lie = (u, p, up, turn, size = 1) => { u.uMid.value.set(p.x - origin.x, height(p.x, p.z) + up, p.z - origin.z); u.uTurned.value.setFromMatrix4(m4.makeRotationY(turn)); u.uSize.value = size; };
 

@@ -1,9 +1,9 @@
-// Assembles the baked dog: skin, hair and eyes.
+// Assembles the baked dogs: skin, hair and eyes.
 import * as THREE from 'three';
 import { COMMON, material, drawsFloats } from './shared.js';
-import { RIG, RIG_GLSL, FUR, FUR_GLSL } from './rig.js';
+import { RIG, BUILD, RIG_GLSL, FUR, FUR_GLSL } from './rig.js';
 import { ribbonBatch, dataTexture, BATCH_GLSL } from './batch.js';
-import { EYE, HEAD, HEAD_SCALE, headToWorld } from './anatomy.js';
+import { EYE, HEAD, headToWorld, whenDog, become } from './anatomy.js';
 
 export const headPosition = new THREE.Vector3(...HEAD); // where his head is now; keep it up to date when he moves
 
@@ -24,6 +24,8 @@ void main(){
   gTail = aCol.a; vWet = 0.;
 #elif defined(TONGUE)
   gJaw = 1.; gTongue = aCol.a; vWet = .5;
+#elif defined(EAR)
+  gEar = earShare(aCol.a); vWet = 0.;
 #else
   vWet = aCol.a;
 #endif
@@ -95,18 +97,18 @@ float packNormal(vec3 n){ n /= abs(n.x)+abs(n.y)+abs(n.z); vec2 o = n.z >= 0. ? 
 mat3 M, Q; vec3 T, root0, q; vec4 root; float L, soft; vec3 sway;
 vec4 point(vec4 a, int k){
   vec3 p = a.xyz; mat3 R = mat3(1.); rig(p, R);
-  vec3 still = p; float len = length(still-root0); p = M*p+T;
+  vec3 still = p; float len = length(still-root0)*uSize; p = uSize*(M*p)+T;
 #ifdef LONG
   if (uStill < .5) {
   // Long hair hangs from wherever he has turned it to, and trails behind when he moves.
   float t = float(k)/3., loose = soft*t*t;
-  p += sway*L*loose; p = q + normalize(p-q+1e-6)*len;
+  p += sway*(L*uSize*loose); p = q + normalize(p-q+1e-6)*len;
   // Keep it outside his body: never deeper in any part of him than it was groomed.
   if (k > 1) for (int i = 0; i < ${FUR.uSolidA.value.length}; i++) {
     vec3 dir; float now = solid(p, uSolidA[i], uSolidB[i].xyz, dir);
-    if (now > .012) continue;
-    vec3 u; float was = solid(still, REST_A[i], REST_B[i], u);
-    p += dir*max(0., min(was, .012*t)-now);
+    if (now > .012*uSize) continue;
+    vec3 u; float was = solid(still, uRestA[i], uRestB[i], u);
+    p += dir*max(0., min(was, .012*t)*uSize-now);
   }
   float floor_ = groundAt(p.xz) + .003 + .012*a.w*float(k==1);
   if (p.y < floor_) { vec3 o = p-q; p.xz += normalize(o.xz+1e-5)*(floor_-p.y)*.35; p.y = floor_; }
@@ -117,11 +119,11 @@ vec4 point(vec4 a, int k){
 void main(){
   int id = int(gl_FragCoord.x) + int(gl_FragCoord.y)*2048;
   root = pt(id*4); vec4 a1 = pt(id*4+1), a2 = pt(id*4+2), a3 = pt(id*4+3); L = a2.w; soft = a3.w;
-  gTail = texelFetch(uCol, cell(id), 0).a;
+  float mark = texelFetch(uCol, cell(id), 0).a; gTail = mark; gEar = earShare(mark);
   vec4 bone = texelFetch(uSkin, cell(id*2), 0)*255., w = texelFetch(uSkin, cell(id*2+1), 0);
   gSkull = float(ofSkull(root.xyz)); gJaw = jawShare(inSkull(root.xyz));                // a whole hair moves with the lip it grows from
   blendBones(bone, w, M, T);
-  q = root.xyz; Q = mat3(1.); rig(q, Q); root0 = q; q = M*q+T; q.y = max(q.y, groundAt(q.xz)+.002); Q = M*Q;
+  q = root.xyz; Q = mat3(1.); rig(q, Q); root0 = q; q = uSize*(M*q)+T; q.y = max(q.y, groundAt(q.xz)+.002); Q = M*Q;
   ivec4 b = ivec4(bone+.5);
 #ifdef LONG
   // Gravity re-hangs hair on a part of him that has tipped over. It may bend a hair but never shove it back up its own length,
@@ -148,7 +150,7 @@ varying vec3 vC;
 ${COMMON}${BATCH_GLSL}
 ${BOUNCE}
 vec3 unpackNormal(float f){ vec2 o = vec2(floor(f/2048.), mod(f,2048.))/2047.*2.-1.; vec3 n = vec3(o, 1.-abs(o.x)-abs(o.y)); float t = max(-n.z,0.); n.x += n.x>=0.?-t:t; n.y += n.y>=0.?-t:t; return normalize(n); }
-uniform float uWidth;
+uniform float uWidth, uSize;
 void main(){
   int id = ribbonId();
   ivec2 at = cell(id); vec4 a0=POSED(texelFetch(uPosed0,at,0)), a1=texelFetch(uPosed1,at,0), a2=texelFetch(uPosed2,at,0), a3=texelFetch(uPosed3,at,0); // the first is a place, the rest are offsets from it
@@ -157,7 +159,7 @@ void main(){
   // Skip hairs on the far side of the dog. Decided from the root so the whole hair agrees.
   if (dot(N, normalize(cameraPosition-a0.xyz)) < -.3-.25*a3.w) { gl_Position = vec4(2.,2.,2.,1.); vC = vec3(0.); return; }
 #endif
-  float width = float(texelFetch(uPts, cell(id*4), 0).w)/32767.;
+  float width = float(texelFetch(uPts, cell(id*4), 0).w)/32767.*uSize;
   float t = position.y, m = 1.-t;
   vec3 b0=vec3(0.), b1=a1.xyz, b2=a2.xyz, b3=a3.xyz;
   vec3 p = a0.xyz + 3.*m*m*t*b1 + 3.*m*t*t*b2 + t*t*t*b3;
@@ -166,7 +168,7 @@ void main(){
   T = normalize(T);
   // Breeze lifts the long tips.
   vec3 w = windAt(p.xz*2.2 + vec2(p.y*1.5, rnd*.35));
-  p += w*(L*soft*t*t*.24);
+  p += w*(L*uSize*soft*t*t*.24);
 #ifdef SHADOW
   vec3 S = normalize(cross(T, uSunDir));
   p += S*position.x*width*.01*uWidth*(1.-.8*t*t*t);
@@ -214,75 +216,87 @@ const HAIR_FRAG = `varying vec3 vC; void main(){
 }`;
 
 const load = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };
-export async function createDog(renderer) {
-  const [manifest, bin] = await Promise.all([
-    load('dog/dog.json').then((r) => r.json()), load('dog/dog.bin').then((r) => r.arrayBuffer())]);
-  const get = (n) => { const b = manifest.buffers[n]; return new TYPES[b.type](bin, b.offset, b.count); };
-  const dog = new THREE.Group();
-  const both = (o) => { o.frustumCulled = false; dog.add(o); return o; };
+const MESHES = ['body', 'head', 'nose', 'teeth', 'tongue', 'earL', 'earR'];
+const COATS = [['long', 4, 1, 0.3], ['short', 2, 1, 0.06]];                 // segments each hair is drawn with, and in the shadow, and how many of them cast one
+const ROWS = (count) => Math.ceil(count / 2048);
 
-  const skin = material({ vertexShader: SKIN_VERT, fragmentShader: SKIN_FRAG, uniforms: RIG });
-  const thin = material({ vertexShader: SKIN_VERT, fragmentShader: SKIN_FRAG, uniforms: RIG, side: THREE.DoubleSide }); // ears are open sheets
-  const body = material({ vertexShader: SKIN_VERT, fragmentShader: SKIN_FRAG, uniforms: RIG, defines: { BODY: 1 } });
-  const shadow = (defines) => material({ uniforms: RIG, defines, side: THREE.DoubleSide, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }',
-    vertexShader: `attribute vec4 aCol, aBone, aWt; ${COMMON}${RIG_GLSL} void main(){ gTail=aCol.a;
-#ifdef TONGUE
- gTail=0.; gJaw=1.; gTongue=aCol.a;
+// Builds the dog once. fetch(id) brings in one of them (dogs.js) and wear(id) makes him the one that is drawn: the same shaders, with other shapes in them.
+export function createDog(renderer) {
+  const dog = new THREE.Group(), kits = {}, asked = {}, parts = {};
+  const both = (o) => { o.frustumCulled = false; dog.add(o); return o; }, none = new THREE.BufferGeometry();
+  const LIVE = { ...RIG, ...BUILD }, skinned = (defines = {}, more = {}) => material({ vertexShader: SKIN_VERT, fragmentShader: SKIN_FRAG, uniforms: LIVE, defines, ...more });
+  const shadow = (defines) => material({ uniforms: LIVE, defines, side: THREE.DoubleSide, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }',
+    vertexShader: `attribute vec4 aCol, aBone, aWt; ${COMMON}${RIG_GLSL} void main(){
+#if defined(TONGUE)
+ gJaw=1.; gTongue=aCol.a;
+#elif defined(EAR)
+ gEar=earShare(aCol.a);
+#else
+ gTail=aCol.a;
 #endif
  vec3 p=position; mat3 R=mat3(1.); rig(p,R); skin(p,R,aBone,aWt); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }` });
-  const leather = material({ vertexShader: SKIN_VERT, fragmentShader: SKIN_FRAG, uniforms: RIG, defines: { NOSE: 1 } });
-  const tongue = material({ vertexShader: SKIN_VERT, fragmentShader: SKIN_FRAG, uniforms: RIG, defines: { TONGUE: 1 } });
-  const caster = shadow({}), tongueCaster = shadow({ TONGUE: 1 });
-  const special = { body, nose: leather, tongue, earL: thin, earR: thin };
-  for (const n of ['body', 'head', 'nose', 'teeth', 'tongue', 'earL', 'earR']) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(get(`${n}.pos`), 3));
-    g.setAttribute('aNrm', new THREE.BufferAttribute(get(`${n}.nrm`), 4, true));
-    g.setAttribute('aCol', new THREE.BufferAttribute(get(`${n}.col`), 4, true));
-    g.setAttribute('aBone', new THREE.BufferAttribute(get(`${n}.bone`), 4)); g.setAttribute('aWt', new THREE.BufferAttribute(get(`${n}.wt`), 4, true));
-    g.setIndex(new THREE.BufferAttribute(get(`${n}.idx`), 1));
-    both(new THREE.Mesh(g, special[n] ?? skin)).renderOrder = 1;
-    if (n === 'body' || n === 'tongue' || n.startsWith('ear')) both(new THREE.Mesh(g, n === 'tongue' ? tongueCaster : caster)).layers.set(LAYER_SHADOW);
+  const skin = skinned(), ear = skinned({ EAR: 1 }, { side: THREE.DoubleSide }), caster = shadow({}), earCaster = shadow({ EAR: 1 });              // ears are open sheets
+  const special = { body: skinned({ BODY: 1 }), nose: skinned({ NOSE: 1 }), tongue: skinned({ TONGUE: 1 }), earL: ear, earR: ear }, casters = { body: caster, tongue: shadow({ TONGUE: 1 }), earL: earCaster, earR: earCaster };
+  for (const n of MESHES) {
+    parts[n] = [both(new THREE.Mesh(none, special[n] ?? skin))]; parts[n][0].renderOrder = 1;
+    if (casters[n]) { const s = both(new THREE.Mesh(none, casters[n])); s.layers.set(LAYER_SHADOW); parts[n].push(s); }
   }
 
   const bits = drawsFloats(renderer) ? {} : { BITS: 1 };      // where a GPU cannot draw 32-bit floats, they travel as whole numbers with the same bits
-  const thinning = []; dog.share = dog.far = 1; // share of the long coat to draw, and of all of it from a few metres off
-  const passes = [], quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.Camera(); quad.frustumCulled = false;
-  for (const [n, segs, shadowSegs, shadowShare] of [['long', 4, 1, 0.3], ['short', 2, 1, 0.06]]) {
-    const data = { uPts: { value: dataTexture(get(`${n}.pts`)) }, uCol: { value: dataTexture(get(`${n}.col`)) }, uNrm: { value: dataTexture(get(`${n}.nrm`)) } };
-    const count = manifest.buffers[`${n}.col`].count / 4;
-    const posed = new THREE.WebGLRenderTarget(2048, Math.ceil(count / 2048), { count: 4, type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-    posed.textures.forEach((t, i) => { if (i) t.type = THREE.HalfFloatType; else if (bits.BITS) Object.assign(t, { type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI' }); });
-    passes.push([posed, material({ vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: FUR_FRAG, glslVersion: THREE.GLSL3, defines: n === 'long' ? { LONG: 1, ...bits } : bits, depthTest: false, depthWrite: false,
-      uniforms: { ...RIG, ...FUR, ...data, uSkin: { value: dataTexture(get(`${n}.skin`)) } } })]);
-    posed.textures.forEach((t, i) => { data[`uPosed${i}`] = { value: t }; });
-    const hair = (defines, width) => material({ vertexShader: HAIR_VERT, fragmentShader: HAIR_FRAG, defines: { ...defines, ...bits }, side: THREE.DoubleSide,
-      uniforms: { ...RIG, ...data, uWidth: { value: width } } });
-    const m = both(new THREE.Mesh(ribbonBatch(segs, 0, count), hair({}, 1))); m.renderOrder = 0; m.name = `hair-${n}`;
-    // From orbit distance hairs are thinner than a pixel, so draw an even thinning of slightly wider ones.
-    const full = m.geometry.instanceCount;
-    posed.scissorTest = true;
-    thinning.push((camera) => {
-      const d = camera.position.distanceTo(headPosition), k = (1 - 0.3 * THREE.MathUtils.smoothstep(d, 1.1, 1.8)) * (n === 'long' ? dog.share : 1) * THREE.MathUtils.lerp(1, dog.far, THREE.MathUtils.smoothstep(d, 1.8, 3.4));
-      m.geometry.instanceCount = Math.ceil(full * k); m.material.uniforms.uWidth.value = 1 / Math.sqrt(k);
-      posed.scissor.set(0, 0, 2048, Math.ceil((count * Math.max(k, shadowShare)) / 2048) + 1);             // pose only the hairs that will be drawn
-    });
-    // A thinned, fattened copy of the coat casts the shadow.
-    const s = both(new THREE.Mesh(ribbonBatch(shadowSegs, 0, count * shadowShare), hair({ SHADOW: 1 }, 3.6))); s.layers.set(LAYER_SHADOW);
+  dog.share = dog.far = 1; // share of the long coat to draw, and of all of it from a few metres off
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.Camera(); quad.frustumCulled = false;
+  const coats = COATS.map(([n, , , shadowShare]) => {
+    const data = Object.fromEntries(['uPts', 'uCol', 'uNrm', 'uPosed0', 'uPosed1', 'uPosed2', 'uPosed3'].map((k) => [k, { value: null }])), uSkin = { value: null };
+    const poser = material({ vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: FUR_FRAG, glslVersion: THREE.GLSL3, defines: n === 'long' ? { LONG: 1, ...bits } : bits, depthTest: false, depthWrite: false,
+      uniforms: { ...LIVE, ...FUR, uPts: data.uPts, uCol: data.uCol, uNrm: data.uNrm, uSkin } });
+    const hair = (defines, width) => material({ vertexShader: HAIR_VERT, fragmentShader: HAIR_FRAG, defines: { ...defines, ...bits }, side: THREE.DoubleSide, uniforms: { ...LIVE, ...data, uWidth: { value: width } } });
+    const drawn = both(new THREE.Mesh(none, hair({}, 1))); drawn.renderOrder = 0; drawn.name = `hair-${n}`;
+    const cast = both(new THREE.Mesh(none, hair({ SHADOW: 1 }, 3.6))); cast.layers.set(LAYER_SHADOW);                 // a thinned, fattened copy of the coat casts the shadow
+    let on = null;
+    return {
+      wear(kit) { on = kit.coats[n]; for (const k of ['uPts', 'uCol', 'uNrm']) data[k].value = on[k]; uSkin.value = on.uSkin; on.posed.textures.forEach((t, i) => { data[`uPosed${i}`].value = t; }); drawn.geometry = on.geometry; cast.geometry = on.shade; },
+      // From orbit distance hairs are thinner than a pixel, so draw an even thinning of slightly wider ones.
+      pose(camera) {
+        const d = camera.position.distanceTo(headPosition), k = (1 - 0.3 * THREE.MathUtils.smoothstep(d, 1.1, 1.8)) * (n === 'long' ? dog.share : 1) * THREE.MathUtils.lerp(1, dog.far, THREE.MathUtils.smoothstep(d, 1.8, 3.4));
+        on.geometry.instanceCount = Math.ceil(on.full * k); drawn.material.uniforms.uWidth.value = 1 / Math.sqrt(k);
+        on.posed.scissor.set(0, 0, 2048, ROWS(on.count * Math.max(k, shadowShare)) + 1);             // pose only the hairs that will be drawn
+        quad.material = poser; renderer.setRenderTarget(on.posed); renderer.render(quad, flat);
+      },
+    };
+  });
+  addEyes(both, LIVE);
+
+  async function bring(id) {
+    const [manifest, bin] = await Promise.all([load(`dog/${id}.json`).then((r) => r.json()), load(`dog/${id}.bin`).then((r) => r.arrayBuffer())]);
+    const get = (n) => { const b = manifest.buffers[n]; return new TYPES[b.type](bin, b.offset, b.count); }, kit = { meshes: {}, coats: {} };
+    for (const n of MESHES) {
+      const g = kit.meshes[n] = new THREE.BufferGeometry(), set = (name, key, size, unit) => g.setAttribute(name, new THREE.BufferAttribute(get(`${n}.${key}`), size, unit));
+      set('position', 'pos', 3); set('aNrm', 'nrm', 4, true); set('aCol', 'col', 4, true); set('aBone', 'bone', 4); set('aWt', 'wt', 4, true); g.setIndex(new THREE.BufferAttribute(get(`${n}.idx`), 1));
+    }
+    for (const [n, segs, shadowSegs, shadowShare] of COATS) {
+      const count = manifest.buffers[`${n}.col`].count / 4, tex = (k) => dataTexture(get(`${n}.${k}`)), geometry = ribbonBatch(segs, 0, count);
+      const posed = new THREE.WebGLRenderTarget(2048, ROWS(count), { count: 4, type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+      posed.textures.forEach((t, i) => { if (i) t.type = THREE.HalfFloatType; else if (bits.BITS) Object.assign(t, { type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI' }); }); posed.scissorTest = true;
+      kit.coats[n] = { count, geometry, full: geometry.instanceCount, shade: ribbonBatch(shadowSegs, 0, count * shadowShare), uPts: tex('pts'), uCol: tex('col'), uNrm: tex('nrm'), uSkin: tex('skin'), posed };
+    }
+    return (kits[id] = kit);
   }
-  addEyes(both);
+  dog.fetch = (id) => (asked[id] ??= bring(id).catch((e) => { delete asked[id]; throw e; }));
+  dog.has = (id) => id in kits;
+  // His bones and measurements change with him: see become() in anatomy.js.
+  dog.wear = (id) => { const kit = kits[id]; for (const n of MESHES) for (const m of parts[n]) m.geometry = kit.meshes[n]; coats.forEach((c) => c.wear(kit)); become(id); };
   // Call once per frame, after posing him and before drawing.
-  dog.poseFur = (camera) => { thinning.forEach((f) => f(camera)); for (const [target, m] of passes) { quad.material = m; renderer.setRenderTarget(target); renderer.render(quad, flat); } renderer.setRenderTarget(null); };
+  dog.poseFur = (camera) => { coats.forEach((c) => c.pose(camera)); renderer.setRenderTarget(null); };
   return dog;
 }
 
-function addEyes(add) {
+function addEyes(add, LIVE) {
   const vertexShader = /* glsl */ `
     uniform vec3 uC; uniform float uSide, uLid;
     varying vec3 vL, vP, vN; varying mat3 vR;
     ${COMMON}${RIG_GLSL}
     void main(){
-      vec3 l = position; 
+      vec3 l = position*uHead.w;
       if (uLid > .5) l = rotX(mix(-1.25, .60, uBlink))*l;
       vL = normalize(l);
       mat3 E = rotX(.1)*rotY(uSide*${EYE.yaw})*rotX(${-EYE.pitch});
@@ -291,15 +305,15 @@ function addEyes(add) {
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
     }`;
   const fragmentShader = /* glsl */ `
-    uniform float uSide, uLid; uniform vec2 uGaze; uniform samplerCube uSky;
+    uniform float uSide, uLid, uWedge; uniform vec2 uGaze; uniform vec3 uIris[2], uLids[2]; uniform samplerCube uSky;
     varying vec3 vL, vP, vN; varying mat3 vR;
     ${COMMON}
     void main(){
       vec3 N = normalize(vN), V = normalize(cameraPosition-vP);
       float sh = sunThrough(vP+N*.004, 60., .012, .002);
-      if (uLid > .5) { // short brown fur, darkening to the lash line where the lids meet
+      if (uLid > .5) { // short fur, darkening to the lash line where the lids meet
         float s = vnoise(vec2(vL.x*70., vL.y*9.))*.6 + vnoise(vec2(vL.x*150.+7., vL.y*16.))*.4;
-        vec3 fur = mix(vec3(.034,.021,.016), vec3(.088,.058,.046), s*s*1.3)*mix(1., 1.35, smoothstep(.1,.9,vL.y));
+        vec3 fur = mix(uLids[0], uLids[1], s*s*1.3)*mix(1., 1.35, smoothstep(.1,.9,vL.y));
         fur = mix(fur, vec3(.006,.004,.003), smoothstep(-.22, -.36, vL.y + .34*vL.x*vL.x));
         gl_FragColor = vec4(fur*(uSunCol*sat(dot(N,uSunDir)*.8+.2)*sh+ambient(N)+fill(N)), 1.); return;
       }
@@ -311,10 +325,10 @@ function addEyes(add) {
       vec3 e = q - g*dot(q,g);
       float r = length(e)*1.12;
       vec3 rx = normalize(cross(vec3(0,1,0), g)); float a = atan(e.y, dot(e,rx));
-      // Hazel: amber around the pupil, olive brown further out, fine radial fibres.
+      // One colour around the pupil, another further out, and fine radial fibres.
       float fib = vnoise(vec2(a*11., r*5.))*.5 + vnoise(vec2(a*27.+9., r*11.))*.5;
-      vec3 iris = mix(vec3(.140,.080,.034), vec3(.080,.050,.026), smoothstep(.36,.6,r))*(.62+.76*fib);
-      if (uSide < 0.) { // his right eye has a pale blue wedge, low and toward the nose
+      vec3 iris = mix(uIris[0], uIris[1], smoothstep(.36,.6,r))*(.62+.76*fib);
+      if (uSide < 0. && uWedge > 0.) { // Arlo's right eye has a pale blue wedge, low and toward the nose
         float w = abs(a + 1.22 + (vnoise(vec2(r*9., a*2.))-.5)*.3);
         iris = mix(iris, vec3(.25,.30,.37)*(.75+.4*fib), smoothstep(.70, .36, w)*smoothstep(.36,.48,r));
       }
@@ -338,14 +352,14 @@ function addEyes(add) {
       gl_FragColor = vec4(col,1.);
     }`;
   for (const s of [1, -1]) {
-    const uC = { value: new THREE.Vector3(...headToWorld([s * EYE.x, EYE.y, EYE.z])) };
+    const uC = { value: new THREE.Vector3() }; whenDog(() => uC.value.set(...headToWorld([s * EYE.x, EYE.y, EYE.z])));
     const make = (geo, lid) => {
       const m = add(new THREE.Mesh(geo, material({
         vertexShader, fragmentShader, side: lid ? THREE.DoubleSide : THREE.FrontSide,
-        uniforms: { ...RIG, uC, uSide: { value: s }, uLid: { value: lid } } })));
+        uniforms: { ...LIVE, uC, uSide: { value: s }, uLid: { value: lid } } })));
       m.renderOrder = 1;
     };
-    make(new THREE.SphereGeometry(EYE.r * HEAD_SCALE, 40, 28), 0);
-    make(new THREE.SphereGeometry((EYE.r + 0.0005 * EYE.size) * HEAD_SCALE, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), 1);
+    make(new THREE.SphereGeometry(EYE.r, 40, 28), 0);
+    make(new THREE.SphereGeometry(EYE.r + 0.0005 * EYE.size, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), 1);
   }
 }

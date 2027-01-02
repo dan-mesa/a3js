@@ -3,7 +3,7 @@
 // running can be heard. If one stares at him he can freeze, as a collie does, and unless it is very near it loses interest. A goose that has made up its mind comes after him, and a peck makes him drop what he has. Each thing eaten wakes another goose. He comes here through a hollow log
 // (hollow.js). This is the rules, the points and what goes on in a goose's head; geese.js draws it and tally.js keeps score on the screen. Nothing here draws, so tools/picnic-check.mjs can play it too.
 import * as THREE from 'three';
-import { headToWorld } from './anatomy.js';
+import { onFace, whenDog } from './anatomy.js';
 import { BONE } from './skeleton.js';
 import { height, slope, deep, LAWN, VIEW } from './terrain.js';
 import { DT } from './runner.js';
@@ -35,7 +35,7 @@ export const CREEP = 2.0;                                            // metres a
 const LADEN = 4.7;                                                  // the most he can run with his mouth full. A goose is quicker
 const HEARD = 12;                                                    // metres off that he can be heard at a flat run
 const CHEW = 1.7, BITES = [0.3, 0.62, 0.94, 1.26];                   // seconds to eat a thing, and when he bites
-const MOUTH = new THREE.Vector3(...headToWorld([0, -0.03, 0.10])), held = new THREE.Vector3();
+const MOUTH = new THREE.Vector3(), held = new THREE.Vector3(); whenDog(() => MOUTH.set(...onFace([0, -0.03, 0.10])));
 
 // ---- the geese -------------------------------------------------------------------------
 export const GEESE = 5;

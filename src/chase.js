@@ -2,7 +2,7 @@
 // again, lower each time, until the fifth brings it down. He comes to it through a hollow log (hollow.js). This is how the kite flies, the rules and the points.
 // kite.js draws it and tally.js keeps score on the screen. Nothing here draws, so tools/chase-check.mjs can run it too.
 import * as THREE from 'three';
-import { headToWorld } from './anatomy.js';
+import { onFace, SIZE, whenDog } from './anatomy.js';
 import { BONE } from './skeleton.js';
 import { height, woods, deep } from './terrain.js';
 import { DT } from './runner.js';
@@ -35,7 +35,7 @@ const REACH = { flat: 0.62, up: 0.30 }, LEAP = 0.44;                // how near 
 const BOW = 200, NEAT = 100, TRUE = 1.3;                             // points for a bow, and extra for taking it at the top of a leap: he may be rising or falling this fast
 const PAR = 100, SECOND = 40;                                        // points for every second under this many
 export const ROSETTES = [['Gold', 4000], ['Silver', 2400], ['Bronze', 0]];
-const MOUTH = new THREE.Vector3(...headToWorld([0, -0.03, 0.10])), held = new THREE.Vector3();
+const MOUTH = new THREE.Vector3(), held = new THREE.Vector3(); whenDog(() => MOUTH.set(...onFace([0, -0.03, 0.10])));
 
 const open = (x, z) => woods(x, z) < 0.03 && deep(x, z) < 0.05;
 const inWood = (x, z) => woods(x, z) > 0.16;
@@ -62,7 +62,7 @@ export class Chase {
   block(x, z, r) { const out = this.trees(x, z, r), w = this.on ? walls(WAY, x, z, r) : null; return w && (!out || w.gap > out.gap) ? w : out; }
   // He runs flat out, but settles under the tail when he has caught it up, so that it is the leap that has to be judged.
   pace(him) {
-    if (!this.on || this.mode !== 'lull') return Infinity; const e = this.tip, dx = e.x - him.x, dz = e.z - him.z, s = sin(him.heading), c = cos(him.heading), ahead = dx * s + dz * c - 0.50, across = abs(dx * c - dz * s);
+    if (!this.on || this.mode !== 'lull') return Infinity; const e = this.tip, dx = e.x - him.x, dz = e.z - him.z, s = sin(him.heading), c = cos(him.heading), ahead = dx * s + dz * c - 0.50 * SIZE, across = abs(dx * c - dz * s);
     if (ahead > 7 || ahead < -2.5 || across > 3) return Infinity; return clamp(this.v + ahead * 1.3, 2.7, 7.2);
   }
   // The spot he should make for now: towards the tail, but round any wood that is in the way. Tall grass is left for him to weigh up.
@@ -119,7 +119,7 @@ export class Chase {
     this.#fly(him); if (t > this.crack && !this.done) { const gust = this.mode === 'gust'; this.crack = t + (gust ? 0.22 : 0.5) + Math.random() * (gust ? 0.25 : 0.7); this.events.push({ type: 'flap', gain: gust ? 1 : 0.55, x: this.kite.x, y: this.kite.y, z: this.kite.z }); }
 
     // ---- his leap. The ring round the bow closes as the dip comes that a leap now would meet, and a tail he has all but reached swings his way a little.
-    this.near = this.mode === 'lull' && flat < 1.5; const soon = this.mode === 'lull' ? this.#hang(LEAP - 0.07) : 9, top = 0.50 + lerp(0.42, 0.74, clamp(abs(him.v) / 7, 0, 1));
+    this.near = this.mode === 'lull' && flat < 1.5; const soon = this.mode === 'lull' ? this.#hang(LEAP - 0.07) : 9, top = 0.50 * SIZE + lerp(0.42, 0.74, clamp(abs(him.v) / 7, 0, 1));
     const rx = mouth.x - e.x + (sin(him.heading) * him.v - sin(this.heading) * this.v) * LEAP, rz = mouth.z - e.z + (cos(him.heading) * him.v - cos(this.heading) * this.v) * LEAP;
     const X = e.x + sin(this.heading) * this.v * LEAP, Z = e.z + cos(this.heading) * this.v * LEAP, over = height(X, Z) + soon - him.Y - top;      // how far above his mouth it will be by then
     this.ripe = this.near && !him.air && hypot(rx, rz) < 0.60 && abs(over) < REACH.up - 0.04 && this.since > 0.9; this.close = this.mode === 'lull' ? clamp((soon - LOW) / RISE, 0, 1) : 1;

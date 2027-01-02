@@ -4,7 +4,8 @@ import { U, SUN_DIR } from './shared.js';
 import { createDog, headPosition, LAYER_SHADOW } from './dog.js';
 import { Pose, applyPose, FUR, RIG } from './rig.js';
 import { BONE } from './skeleton.js';
-import { HEAD, headToWorld } from './anatomy.js';
+import { DOG, SIZE, HEAD, onFace, whenDog } from './anatomy.js';
+import { DOGS, FIRST } from './dogs.js';
 import { createField, paintField, height } from './field.js';
 import { createSky } from './sky.js';
 import { Post } from './post.js';
@@ -27,7 +28,9 @@ export const post = new Post(renderer);
 const SHADOW = 1024;
 const shadowRT = new THREE.WebGLRenderTarget(SHADOW, SHADOW, { depthTexture: new THREE.DepthTexture(SHADOW, SHADOW, THREE.UnsignedIntType) });
 shadowRT.depthTexture.minFilter = shadowRT.depthTexture.magFilter = THREE.NearestFilter;
-const sunCam = new THREE.OrthographicCamera(-0.86, 0.86, 0.76, -0.68, 0.5, 9);
+const sunCam = new THREE.OrthographicCamera(-0.86, 0.86, 0.76, -0.68, 0.5, 9), HOME = new THREE.Vector3();
+export const shadowTarget = new THREE.Vector3();
+whenDog(() => { U.uDogSize.value = SIZE; HOME.set(0, 0.43, -0.04).multiplyScalar(SIZE); [sunCam.left, sunCam.right, sunCam.top, sunCam.bottom] = [-0.86, 0.86, 0.76, -0.68].map((v) => v * SIZE); sunCam.updateProjectionMatrix(); });
 sunCam.layers.set(LAYER_SHADOW);
 U.uShadowDepth.value = sunCam.far - sunCam.near;
 const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true;
@@ -41,14 +44,18 @@ function aimSun(target) {
   snap(right, w, 0); snap(up, h, 0); sunCam.updateMatrixWorld();
   U.uShadowMat.value.copy(basis.makeScale(0.5, 0.5, 0.5).setPosition(0.5, 0.5, 0.5)).multiply(sunCam.projectionMatrix).multiply(sunCam.matrixWorldInverse);
 }
-const HOME = new THREE.Vector3(0, 0.43, -0.04);
 
 // ---- the dog ----------------------------------------------------------------
+// Whoever the address asks for (?dog=wolfie), or whoever was here last time.
+const before = () => { try { return localStorage.getItem('dog'); } catch { return null; } }, start = [new URLSearchParams(location.search).get('dog'), before()].find((id) => id && Object.hasOwn(DOGS, id)) ?? FIRST;
 paintField(renderer);
 export const sky = createSky(renderer), field = createField(), toy = createToy();
 scene.add(sky, field, toy);
-export const dog = await createDog(renderer);
-scene.add(dog);
+export const dog = createDog(renderer);
+await dog.fetch(start); dog.wear(start); scene.add(dog);
+export const who = () => DOG.id;
+// Another dog in his place. He has to have been fetched. Whoever draws next must pose him first.
+export function swap(id) { dog.wear(id); standAt(root.position.x, root.position.z, root.heading); try { localStorage.setItem('dog', id); } catch { /* then he is forgotten when the page closes */ } }
 
 // ---- light --------------------------------------------------------------------
 const LIGHTS = {
@@ -74,23 +81,23 @@ export function standAt(x = 0, z = 0, heading = 0) {
   FUR.uGround.value = root.position.y; FUR.uStill.value = 1; FUR.uTilt.value.set(0, 0);
   shadowTarget.copy(HOME).applyQuaternion(root.turn).add(root.position);
 }
-export const shadowTarget = HOME.clone();
 // Everything around him that depends on where he is, taken from the pose itself.
 const mid = new THREE.Vector3();
 // `ground` gives the height at x, z; `tilt` how it slopes there.
 export function followPose(heading, ground = height, tilt) {
   const h = pose.pos[BONE.pelvis], c = pose.pos[BONE.chest]; mid.addVectors(h, c).multiplyScalar(0.5);
-  U.uDog.value.set(mid.x + 0.06 * Math.sin(heading), mid.z + 0.06 * Math.cos(heading), Math.sin(heading), Math.cos(heading));
+  U.uDog.value.set(mid.x + 0.06 * SIZE * Math.sin(heading), mid.z + 0.06 * SIZE * Math.cos(heading), Math.sin(heading), Math.cos(heading));
   root.position.set(mid.x, ground(mid.x, mid.z), mid.z); FUR.uTilt.value.set(tilt?.x ?? 0, tilt?.z ?? 0); root.turn.setFromAxisAngle(Y, heading); root.heading = heading;
   FUR.uGround.value = root.position.y; FUR.uStill.value = 0; shadowTarget.copy(mid);
 }
 // How much light his chest throws up under his jaw: most when he faces the sun.
-const CHIN = new THREE.Vector3(...headToWorld([0, -0.080, 0.035])), chin = new THREE.Vector3();
+const CHIN = new THREE.Vector3(), HEAD_REST = new THREE.Vector3(), chin = new THREE.Vector3();
+whenDog(() => { CHIN.set(...onFace([0, -0.080, 0.035])); HEAD_REST.set(...HEAD); });
 function lightChin() {
   const facing = Math.max(0, chin.set(0, 0, 1).applyQuaternion(pose.rot[BONE.chest]).dot(SUN_DIR));
   pose.point(BONE.head, CHIN, chin); U.uChin.value.set(chin.x, chin.y, chin.z, 0.42 * facing);
 }
-const eye = new THREE.Vector3(), inverse = new THREE.Quaternion(), HEAD_REST = new THREE.Vector3(...HEAD);
+const eye = new THREE.Vector3(), inverse = new THREE.Quaternion();
 export const headRest = HEAD_REST, headBone = BONE.head;
 export const eyeInDogFrame = () => eye.copy(camera.position).sub(root.position).applyQuaternion(inverse.copy(root.turn).invert());
 standAt();

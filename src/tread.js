@@ -61,16 +61,16 @@ export class Tread extends Press {
   }
   // `patches`: [x, z, half-width, half-length, turn, how flat], thinner grass a shot asks for.
   update(t, toy, patches = []) {
-    this.n = 0; for (const p of patches) this.add(...p);
+    const size = this.perf.size; this.n = 0; for (const p of patches) this.add(...p);
     for (const b of this.beds) {
       let s = 0; for (const [u, press] of b.log) if (u <= t) s = Math.max(s, press * Math.exp(-Math.max(0, t - u - 0.1) / 9));
-      if (s > 0.02) this.add(b.x, b.z, b.i ? 0.25 : 0.24, b.i ? 0.34 : 0.36, b.h, s * 0.8);
+      if (s > 0.02) this.add(b.x, b.z, size * (b.i ? 0.25 : 0.24), size * (b.i ? 0.34 : 0.36), b.h, s * 0.8);
     }
     this.perf.steps.forEach((list, li) => {
       for (let i = 0; i < list.length; i++) {
         const s = list[i], next = list[i + 1]; if (t < s.t1 - 0.04) break;
         const left = next ? next.t0 : 1e9, k = clamp((t - s.t1 + 0.04) / 0.06, 0, 1) * (t < left ? 1 : spring(t - left));
-        if (Math.abs(k) > 0.02) this.add(s.pos.x + Math.sin(s.yaw) * 0.012, s.pos.z + Math.cos(s.yaw) * 0.012, 0.055, 0.072, s.yaw, 0.85 * k);
+        if (Math.abs(k) > 0.02) this.add(s.pos.x + Math.sin(s.yaw) * 0.012, s.pos.z + Math.cos(s.yaw) * 0.012, 0.055 * size, 0.072 * size, s.yaw, 0.85 * k);
       }
       // A leg swinging through pushes the tips ahead of it.
       pawAt(list, t, this.paw, true); pawAt(list, t - 1 / 60, this.was, true);

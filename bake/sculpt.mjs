@@ -1,22 +1,23 @@
 // The dog's skin surface as signed distance fields. Fur adds 2-8 cm on top.
+// Every dog has the same joints and the same face, measured from Arlo's photos; what differs from dog to dog is in his shape.mjs.
 import { smin, smax, ell, cone, clamp, ss, mix } from './math.mjs';
-import { EYE, HEAD_SCALE, JAW, swing, worldToHead } from '../src/anatomy.js';
+import { DOG, EYE, HEAD_SCALE, JAW, swing, worldToHead, unstretch } from '../src/anatomy.js';
+import { closer } from '../src/skeleton.js';
+
+const own = await import(`./${DOG.id}/shape.mjs`), { TAIL, TAIL_BEHIND, FRONT, HIND, PAW, NOSE, nosePoint, neckSdf, torsoSdf } = own;
+export { TAIL, nosePoint, neckSdf, torsoSdf };
+export const { onTail, HEAD_BOX, NOSE_BOX } = own;
 
 // ---- body -------------------------------------------------------------
-export const TAIL = [
-  // Hangs over his rear, then sweeps back and up at the tip.
-  [0, 0.455, -0.3, 0.032], [0, 0.415, -0.37, 0.024], [0, 0.34, -0.412, 0.019], [0.004, 0.262, -0.445, 0.016],
-  [0.01, 0.208, -0.498, 0.013], [0.016, 0.202, -0.558, 0.01], [0.022, 0.238, -0.604, 0.006],
-];
 // Each leg: joints from top to paw, with radii. The stance is slightly staggered.
 const front = (s, dz) => ({ s, front: true, j: [
-  [s * 0.07, 0.42, 0.13, 0.062], [s * 0.084, 0.29, 0.085 + dz * 0.4, 0.037],
-  [s * 0.08, 0.13, 0.115 + dz, 0.0205], [s * 0.08, 0.045, 0.118 + dz, 0.0185]],
+  [s * 0.07, 0.42, 0.13, FRONT[0]], [s * 0.084, 0.29, 0.085 + dz * 0.4, FRONT[1]],
+  [s * 0.08, 0.13, 0.115 + dz, FRONT[2]], [s * 0.08, 0.045, 0.118 + dz, FRONT[3]]],
   paw: [s * 0.081, 0.021, 0.138 + dz] });
 const hind = (s, dz) => ({ s, front: false, j: [
-  [s * 0.055, 0.41, -0.245, 0.082], [s * 0.083, 0.285, -0.215 + dz * 0.3, 0.052],
-  [s * 0.08, 0.15, -0.36 + dz, 0.0215], [s * 0.081, 0.045, -0.342 + dz, 0.0175]],
-  paw: [s * 0.082, 0.02, -0.32 + dz] });
+  [s * 0.055, 0.41, -0.245, HIND[0]], [s * 0.083, 0.285, -0.215 + dz * 0.3, HIND[1]],
+  [s * 0.08, 0.15, -0.36 + dz, HIND[2]], [s * 0.081, 0.045, -0.342 + dz, HIND[3]]].map(closer),
+  paw: closer([s * 0.082, 0.02, -0.32 + dz]) });
 export const LEGS = [front(1, 0.035), front(-1, -0.02), hind(1, -0.032), hind(-1, 0.045)];
 
 function legSdf(x, y, z, L) {
@@ -26,11 +27,11 @@ function legSdf(x, y, z, L) {
   r = smin(r, cone(x, y, z, c, d, c[3], d[3]), 0.012);
   if (y < 0.12) {
     const [px, py, pz] = L.paw;
-    let paw = ell(x, y, z, px, py + 0.004, pz - 0.004, 0.026, 0.021, 0.032);
+    let paw = ell(x, y, z, px, py + 0.004, pz - 0.004, 0.026 * PAW, 0.021 * PAW, 0.032 * PAW);
     for (let i = 0; i < 4; i++) {
       const u = i - 1.5;
       const inner = Math.abs(u) < 1 ? 0.007 : 0;
-      paw = smin(paw, ell(x, y, z, px + u * 0.0125, py - 0.003, pz + 0.021 + inner, 0.0078, 0.0135, 0.016), 0.005);
+      paw = smin(paw, ell(x, y, z, px + u * 0.0125 * PAW, py - 0.003, pz + 0.021 * PAW + inner * PAW, 0.0078 * PAW, 0.0135 * PAW, 0.016 * PAW), 0.005);
     }
     r = smin(r, paw, 0.018);
   }
@@ -43,16 +44,6 @@ export function tailSdf(x, y, z) {
   }
   return r;
 }
-export function neckSdf(x, y, z) {
-  return cone(x * 0.95, y, z, [0, 0.435, 0.12], [0, 0.605, 0.275], 0.1, 0.07);
-}
-export function torsoSdf(x, y, z) {
-  let r = ell(x, y, z, 0, 0.385, 0.075, 0.102, 0.138, 0.17);              // rib cage
-  r = smin(r, ell(x, y, z, 0, 0.36, 0.165, 0.076, 0.098, 0.078), 0.06);   // breastbone
-  r = smin(r, ell(x, y, z, 0, 0.41, -0.1, 0.088, 0.106, 0.17), 0.07);  // loin
-  r = smin(r, ell(x, y, z, 0, 0.415, -0.24, 0.086, 0.094, 0.105), 0.05); // croup
-  return r;
-}
 // Distance to each named part, so grooming can tell them apart.
 export function parts(x, y, z) {
   return {
@@ -63,7 +54,7 @@ export function parts(x, y, z) {
 export function bodySdf(x, y, z) {
   let r = smin(torsoSdf(x, y, z), neckSdf(x, y, z), 0.07);
   if (y < 0.56) for (const L of LEGS) r = smin(r, legSdf(x, y, z, L), y > 0.2 ? 0.045 : 0.01);
-  if (z < -0.2) r = smin(r, tailSdf(x, y, z), 0.025);
+  if (z < TAIL_BEHIND) r = smin(r, tailSdf(x, y, z), 0.025);
   return r;
 }
 
@@ -143,7 +134,8 @@ export function lipInside(x, y, z) {
   const [a, b] = [RIM[i - 1], RIM[i]];
   return mix(a[0], b[0], clamp((qz - a[2]) / (b[2] - a[2]))) + 0.0030 - Math.abs(x);
 }
-export const headSdfLocal = (x, y, z) => headShape(x, y, z, true);
+// His own head. Everything else here is on the measured face: unstretch() a place on his own to ask about it, except for his nose.
+export const headSdfLocal = (x, y, z) => headShape(...unstretch([x, y, z]), true);
 export const headShutSdf = (x, y, z) => headShape(x, y, z, false);          // as the photo map was made
 // The skin before the mouth is cut into it, so the bake can tell lip from gum by depth.
 export const headSolidSdf = (x, y, z) => { const [, qy, qz] = swing([x, y, z], -JAW.open); return smin(skullSdf(x, y, z), smin(jawSdf(x, qy, qz), lowerLipSdf(x, qy, qz), 0.008), 0.006); };
@@ -191,9 +183,6 @@ export function headSdf(x, y, z) {
   const h = worldToHead([x, y, z]);
   return headSdfLocal(h[0], h[1], h[2]) * HEAD_SCALE;
 }
-// Nose shape is authored in its own frame, then set to his measured position and size.
-const NOSE = [0.99, 0.97, 1.0];
-export const nosePoint = (x, y, z) => [x / NOSE[0], (y + 0.0178) / NOSE[1] - 0.0145, z - 0.0105];
 // The nose without its nostrils: where fur must not grow.
 export function noseHull(x, y, z) {
   [x, y, z] = nosePoint(x, y, z);

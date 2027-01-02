@@ -3,6 +3,7 @@
 // each tugs at its neighbours, and once he has gone they swing back up, a few of them slowly. The grass shader reads the result.
 import * as THREE from 'three';
 import { origin, TALL } from './terrain.js';
+import { SIZE } from './anatomy.js';
 
 export const PART_SIZE = 25, RES = 512;      // metres and texels across. SHIFT (terrain.js) must be a whole number of sizes, so nothing jumps when the origin hops
 export const PARTING = { uPart: { value: null }, uPartAt: { value: new THREE.Vector3() } }; // z is 1 while it is running
@@ -56,7 +57,7 @@ export class Parting {
     if (!dt) return; this.idle = deep > 0.01 ? 0 : this.idle + dt; const on = this.idle < QUIET; PARTING.uPartAt.value.z = on ? 1 : 0;
     if (!on) { this.fresh = true; return; }
     const { u, renderer: r } = this, sx = Math.sin(him.heading), sz = Math.cos(him.heading), X = him.x - origin.x, Z = him.z - origin.z, high = him.Y - him.ground(him.x, him.z);
-    u.uBody.value.set(X - sx * 0.40, Z - sz * 0.40, X + sx * 0.30, Z + sz * 0.30); u.uGo.value.set(sx, sz, him.v, 0);
+    u.uBody.value.set(X - sx * 0.40 * SIZE, Z - sz * 0.40 * SIZE, X + sx * 0.30 * SIZE, Z + sz * 0.30 * SIZE); u.uGo.value.set(sx, sz, him.v, 0);
     u.uTouch.value = 1 - 0.75 * THREE.MathUtils.smoothstep(high, 0.15, TALL - 0.25);   // in mid-jump his feet still trail through the tops
     u.uLand.value = him.events.some((e) => e.type === 'land') ? 5 : 0;
     const n = Math.ceil(dt / STEP - 1e-6); u.uDt.value = dt / n;
