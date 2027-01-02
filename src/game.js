@@ -12,6 +12,7 @@ import { GAMES } from './games.js';
 import { LOG, OPEN, nearest, within, spot, walls, light } from './hollow.js';
 import { createLogs, SHOWN } from './log.js';
 import { rosette } from './prizes.js';
+import { SIZE } from './anatomy.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -137,9 +138,9 @@ export function createGame(stage) {
   game.draw = (t = time) => {
     if (centreOn(him.x, him.z)) press.off();                                      // the drawing origin has hopped after him; nothing seen should change
     parting.show();
-    const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), ox = origin.x, oz = origin.z, mid = -0.08, cx = n.x + Math.sin(n.heading) * mid, cz = n.z + Math.cos(n.heading) * mid;
-    const yaw = view.yaw + view.turn, tip = 0.245 + view.tip + 0.26 * view.deep + 0.05 * view.wide - 0.10 * view.up + 0.20 * view.peek, narrow = clamp((1.15 - camera.aspect) / 0.65, 0, 1), d = (view.dist + 0.45 * view.deep + 0.7 * view.wide + 1.5 * view.peek) * (1 + 0.12 * narrow); // over tall grass it looks down on him from higher and farther back
-    at.set(cx, view.y + 0.46 + view.lift * 0.55, cz); eye.set(at.x - Math.sin(yaw) * Math.cos(tip) * d, at.y + Math.sin(tip) * d, at.z - Math.cos(yaw) * Math.cos(tip) * d);
+    const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), ox = origin.x, oz = origin.z, mid = -0.08 * SIZE, cx = n.x + Math.sin(n.heading) * mid, cz = n.z + Math.cos(n.heading) * mid;
+    const yaw = view.yaw + view.turn, tip = 0.245 + view.tip + 0.26 * view.deep + 0.05 * view.wide - 0.10 * view.up + 0.20 * view.peek, narrow = clamp((1.15 - camera.aspect) / 0.65, 0, 1), d = (view.dist + 0.45 * view.deep + 0.7 * view.wide + 1.5 * view.peek) * (1 + 0.12 * narrow) * (1 + (SIZE - 1) * 0.6); // over tall grass it looks down on him from higher and farther back
+    at.set(cx, view.y + 0.46 * SIZE + view.lift * 0.55, cz); eye.set(at.x - Math.sin(yaw) * Math.cos(tip) * d, at.y + Math.sin(tip) * d, at.z - Math.cos(yaw) * Math.cos(tip) * d);
     if (pass && !pass.out) eye.copy(pass.eye);                                    // left standing at the way in
     eye.y = Math.max(eye.y, height(eye.x, eye.z) + 0.34 + (TALL - 0.05) * deep(eye.x, eye.z));
     camera.position.set(eye.x - ox, eye.y, eye.z - oz); const ahead = 0.9 * (1 - Math.min(1, Math.abs(view.turn)));
@@ -150,11 +151,11 @@ export function createGame(stage) {
     sun += (world.trees.sunAt(cx, cz) * inside.sun - sun) * 0.25; stage.light.onDog = sun;
     // Grass: his footprints, and the tips each moving foot pushes ahead of it.
     press.begin(cx, cz);
-    for (const p of him.prints) { const k = clamp((him.t - p.at + 0.04) / 0.06, 0, 1) * (p.left === null ? 1 : spring(him.t - p.left)); if (Math.abs(k) > 0.03 && Math.abs(p.x - cx) < 7 && Math.abs(p.z - cz) < 7) press.add(p.x + Math.sin(p.yaw) * 0.012, p.z + Math.cos(p.yaw) * 0.012, 0.058, 0.076, p.yaw, 0.85 * k); }
+    for (const p of him.prints) { const k = clamp((him.t - p.at + 0.04) / 0.06, 0, 1) * (p.left === null ? 1 : spring(him.t - p.left)); if (Math.abs(k) > 0.03 && Math.abs(p.x - cx) < 7 && Math.abs(p.z - cz) < 7) press.add(p.x + Math.sin(p.yaw) * 0.012, p.z + Math.cos(p.yaw) * 0.012, 0.058 * SIZE, 0.076 * SIZE, p.yaw, 0.85 * k); }
     if (n.high < 0.12) for (const L of him.legs) if (!L.down) { const s = clamp(Math.abs(n.speed) / 2, 0.15, 1), f = Math.sign(n.speed || 1); press.add(L.pos.x, L.pos.z, 0.08, 0.13, n.heading, 0.2 * s, Math.sin(n.heading) * 0.8 * s * f, Math.cos(n.heading) * 0.8 * s * f); }
-    if (n.seat > 0.05) press.add(n.x - Math.sin(n.heading) * 0.2, n.z - Math.cos(n.heading) * 0.2, 0.25, 0.30, n.heading, 0.7 * n.seat);
+    if (n.seat > 0.05) press.add(n.x - Math.sin(n.heading) * 0.2 * SIZE, n.z - Math.cos(n.heading) * 0.2 * SIZE, 0.25 * SIZE, 0.30 * SIZE, n.heading, 0.7 * n.seat);
     if (play) for (const s of play.lying) if (Math.abs(s.x - cx) < 7 && Math.abs(s.z - cz) < 7) press.add(s.x, s.z, s.wide, s.long, s.heading, 0.45);
-    press.draw(origin); world.update(cx, cz, camera, n.y + 0.45); logs.show(lying, cx, cz); scene?.show(play, cx, cz, camera, game.glow, game.level !== null); stage.render(t + 40);
+    press.draw(origin); world.update(cx, cz, camera, n.y + 0.45 * SIZE); logs.show(lying, cx, cz); scene?.show(play, cx, cz, camera, game.glow, game.level !== null); stage.render(t + 40);
     return n;
   };
   return game;

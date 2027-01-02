@@ -4,6 +4,7 @@ import { Actor, REST } from './actor.js';
 import { SHUT } from './rig.js';
 import { U } from './shared.js';
 import { Tread } from './tread.js';
+import { DOG, SIZE } from './anatomy.js';
 
 const { lerp, smoothstep, degToRad: rad } = THREE.MathUtils;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -12,17 +13,19 @@ const ease = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * u * (u * (
 const along = (p, d) => [p.x + Math.sin(p.heading) * d, p.z + Math.cos(p.heading) * d];                   // d metres ahead of him
 const from = (p, deg, d, y) => V(p.x + Math.sin(rad(deg)) * d, y, p.z + Math.cos(rad(deg)) * d);
 
-// Where things are. The sun stands at 62 degrees.
+// Where things are. The sun stands at 62 degrees. All of it, and every camera, is set out for a dog of Arlo's size. For one who is
+// larger by `k` the whole stage is larger by k, and he crosses it as much faster, so each shot frames him as it would Arlo and lasts as long.
 const BED = { x: -0.9, z: 2.4, heading: rad(160) };
 const TOY = V(0.87, REST, -4.17), TOY_FACES = rad(188);
 const HOME = { x: 0.1, z: 1.9, heading: rad(14) };
 const LENS = from(HOME, 16, 1.75, 0.5);                       // where the audience is when he comes back
+const stageFor = (k) => ({ BED: { ...BED, x: BED.x * k, z: BED.z * k }, TOY: V(TOY.x * k, REST, TOY.z * k), HOME: { ...HOME, x: HOME.x * k, z: HOME.z * k }, LENS: LENS.clone().multiplyScalar(k) });
 
 // ---- the performance ---------------------------------------------------------
-function perform() {
-  const a = new Actor({ ...BED, posture: 'sleep' }), at = {}, mark = (name) => { at[name] = a.t; };
+function perform(k) {
+  const { BED, TOY, HOME, LENS } = stageFor(k), a = new Actor({ ...BED, posture: 'sleep' }), at = {}, mark = (name) => { at[name] = a.t; };
   a.start.lid = 1; a.start.rate = 0.24; a.start.breath = 1.5; a.start.earL = -0.05; a.start.earR = -0.05;
-  const sound = V(TOY.x + 0.3, 0.25, TOY.z - 2.5);
+  const sound = V(TOY.x + 0.3 * k, 0.25 * k, TOY.z - 2.5 * k);
 
   // Asleep. Something, far off.
   a.wait(4.6); mark('face');
@@ -38,19 +41,19 @@ function perform() {
   mark('rise'); a.wait(0.25); a.lookAt(null, { at: 0.3, speed: 5 }); a.ears(0, 0, 0.2, 0.4); a.stretch({ hold: 1.35 });
   a.lookAt(sound, { speed: 8 }); a.ears(0.14, 0.4); a.wait(0.55);
   mark('go'); const face = rad(125), spot = a.standFor(TOY, face);
-  a.lookAt((t) => V(TOY.x, 0.30, TOY.z), { at: 0.4, speed: 5, amount: 0.7 });
-  a.trotTo([[lerp(BED.x, spot[0], 0.55) - 0.25, lerp(BED.z, spot[1], 0.55)], spot], { speed: 2.15, endHeading: face, startUp: 0.7 });
+  a.lookAt((t) => V(TOY.x, 0.30 * k, TOY.z), { at: 0.4, speed: 5, amount: 0.7 });
+  a.trotTo([[lerp(BED.x, spot[0], 0.55) - 0.25 * k, lerp(BED.z, spot[1], 0.55)], spot], { speed: 2.15 * k, endHeading: face, startUp: 0.7 });
   // There it is.
   mark('found'); a.lookAt(TOY, { speed: 11 }); a.ears(0.22, 0.7); a.to({ tl: 0.9 }, 0, 0.3); a.wait(0.75); a.tilt(0.2, -0.45, 0.3); a.tilt(0, 0, 0.3);
   a.lookAt(null, { speed: 6 }); a.ears(0.05, 0.3); a.sniff(1.15); a.wag(0.7, 2.4, 0, 0.5); a.pickUp();
-  a.ears(0.12, 0.2); a.lookAt(from(TOY, 200, 2.2, 0.36), { speed: 8 }); a.wag(1, 2.8); a.wait(1.15);     // got it. see?
+  a.ears(0.12, 0.2); a.lookAt(from(TOY, 200, 2.2 * k, 0.36 * k), { speed: 8 }); a.wag(1, 2.8); a.wait(1.15);     // got it. see?
   // Home again.
   mark('back'); a.wag(0.25, 2.2); a.lookAt(LENS, { at: 0.35, speed: 5, amount: 0.75 });
-  a.trotTo([[TOY.x + 1.15, TOY.z + 0.55], [0.55, -1.2], [HOME.x, HOME.z]], { speed: 2.3, endHeading: HOME.heading, startUp: 0.8, slowDown: 0.6 });
+  a.trotTo([[TOY.x + 1.15 * k, TOY.z + 0.55 * k], [0.55 * k, -1.2 * k], [HOME.x, HOME.z]], { speed: 2.3 * k, endHeading: HOME.heading, startUp: 0.8, slowDown: 0.6 });
   mark('arrive'); a.wag(0.8, 2.5); a.lookAt(LENS, { speed: 8 }); a.wait(0.9);
   mark('squeak'); a.squeak({ hold: 0.17 }); a.wait(0.30); a.squeak({ hold: 0.09 }); a.wait(0.55); mark('letgo');                                    // listen to this. and this.
   a.lookAt(null, { speed: 9 }); a.drop(); mark('dropped');
-  a.mouth(SHUT, 0, 0.1, 0.4); const dropped = V(HOME.x + Math.sin(HOME.heading) * 0.5, 0.03, HOME.z + Math.cos(HOME.heading) * 0.5);
+  a.mouth(SHUT, 0, 0.1, 0.4); const dropped = V(HOME.x + Math.sin(HOME.heading) * 0.5 * k, 0.03, HOME.z + Math.cos(HOME.heading) * 0.5 * k);
   a.lookAt(dropped, { speed: 10 }); a.wait(0.35); a.lookAt(LENS, { speed: 9 }); a.ears(0.15, 0.4); a.wait(0.35);
   a.wag(0.5, 2.6); a.sit(); a.to({ tl: 2.3, tc: 0.5 }, -0.45, 0.6); a.wag(1.5, 2.9, 0, 0.4);
   mark('sat'); a.blink(0.5); a.wait(1.7); a.lookAt(dropped, { speed: 12 }); a.wait(0.6); a.lookAt(LENS, { speed: 11 }); a.wait(0.75);       // you. the toy. you.
@@ -84,11 +87,11 @@ function cut(at) {
 }
 
 export function createFilm(stage) {
-  const { perf, at } = perform(), shots = cut(at), duration = perf.seconds;
-  shots.forEach((s, i) => { s.end = shots[i + 1]?.start ?? duration; s.index = i; });
-  const tread = new Tread(stage.renderer, perf, [0, -1]), look = V(), head = V(), calm = V(), HEAD = stage.headRest;
+  const k = SIZE, { crown } = DOG, { perf, at } = perform(k), shots = cut(at), duration = perf.seconds;
+  shots.forEach((s, i) => { s.end = shots[i + 1]?.start ?? duration; s.index = i; s.patches = s.patches?.map(([x, z, wide, long, turn, flat]) => [x * k, z * k, wide * k, long * k, turn, flat]); });
+  const tread = new Tread(stage.renderer, perf, [0, -k]), look = V(), head = V(), calm = V(), HEAD = stage.headRest;
   // No daisies through him where he sleeps or sits, nor right under the lens in "The toy".
-  stage.field.pick([[...along(BED, 0.24), 0.40], [...along(BED, -0.20), 0.40], [...along(HOME, 0.05), 0.36], [-0.02, -4.78, 0.08]]);
+  stage.field.pick([[...along(BED, 0.24), 0.40], [...along(BED, -0.20), 0.40], [...along(HOME, 0.05), 0.36], [-0.02, -4.78, 0.08]].map((c) => c.map((v) => v * k)));
   const shotAt = (t) => { let s = shots[0]; for (const q of shots) if (t >= q.start) s = q; return s; };
   const drift = (t, k) => Math.sin(t * 0.9 + k) * 0.5 + Math.sin(t * 1.7 + k * 2.1) * 0.3 + Math.sin(t * 2.9 + k * 3.7) * 0.2;
   let planted = null;
@@ -98,19 +101,20 @@ export function createFilm(stage) {
     const shot = shotAt(t), s = t - shot.start, u = s / (shot.end - shot.start), now = perf.show(t, stage.pose), { camera } = stage;
     stage.setLight('morning'); stage.dog.share = 0.82; stage.followPose(now.root.heading);
     stage.pose.point(stage.headBone, HEAD, head);
-    const c = shot.cam(u, s, { x: now.root.x, z: now.root.z, heading: now.root.heading, head, calm: perf.headAround(t, HEAD, 0.3, calm) });
-    camera.position.copy(c.pos); look.copy(c.look);
+    const c = shot.cam(u, s, { x: now.root.x / k, z: now.root.z / k, heading: now.root.heading, calm: perf.headAround(t, HEAD, 0.3, calm).divideScalar(k) });
+    camera.position.copy(c.pos); look.copy(c.look); if (crown) { camera.position.sub(look).multiplyScalar(1 + crown).add(look); look.y += crown; }       // tilted up and drawn back, to keep his whole head in
+    camera.position.multiplyScalar(k); look.multiplyScalar(k);
     const shake = 0.0022 * camera.position.distanceTo(look) * Math.tan(rad(c.fov / 2)) * 4;                                           // a hand on the camera
     look.x += drift(t, 1) * shake; look.y += drift(t, 5) * shake; look.z += drift(t, 9) * shake;
     // On screens narrower than the film was framed for, widen the lens so he still fits.
     const fit = Math.min(1, camera.aspect / 1.6); stage.setLens(2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(rad(c.fov / 2)) / Math.max(0.5, fit))));
     camera.lookAt(look); camera.updateMatrixWorld();
-    if (planted !== shot) { planted = shot; stage.field.plantAt(shot.plant.x, shot.plant.z); }
+    if (planted !== shot) { planted = shot; stage.field.plantAt(shot.plant.x * k, shot.plant.z * k); }
     stage.toy.show(now.toy, stage.pose.rot[stage.headBone]); tread.update(t, now.toy, shot.patches);
     const f = shot.fill ?? 0; U.uFill.value.setRGB(0.62 * f, 0.52 * f, 0.42 * f);
     // Focus rides on his face. A shot with `rack` starts on the toy and pulls to him.
-    const d = camera.position.distanceTo(head) - 0.03, k = shot.rack ? ease((t - shot.rack) / 0.7) : 1;
-    stage.post.blur = shot.soft ?? 0; stage.post.focus = lerp(camera.position.distanceTo(now.toy.pos), d, k);
+    const d = camera.position.distanceTo(head) - 0.03, pull = shot.rack ? ease((t - shot.rack) / 0.7) : 1;
+    stage.post.blur = shot.soft ?? 0; stage.post.focus = lerp(camera.position.distanceTo(now.toy.pos), d, pull);
     stage.post.fade = Math.min(smoothstep(t, 0, 1.4), 1 - smoothstep(t, duration - 1.3, duration - 0.1));
     stage.render(t + 40);
     return shot;
@@ -118,8 +122,8 @@ export function createFilm(stage) {
   // For the soundtrack: how close the camera is to him at time t, and which side of the frame he is on.
   const h0 = V(), right = V();
   function hear(t) {
-    const shot = shotAt(t), s = t - shot.start, r = perf.root(t); h0.set(r.x + Math.sin(r.heading) * 0.2, 0.3, r.z + Math.cos(r.heading) * 0.2);
-    const c = shot.cam(s / (shot.end - shot.start), s, { ...r, head: h0, calm: h0 }), d = c.pos.distanceTo(h0); right.subVectors(c.look, c.pos).normalize().cross(V(0, 1, 0));
+    const shot = shotAt(t), s = t - shot.start, r = perf.root(t), x = r.x / k, z = r.z / k; h0.set(x + Math.sin(r.heading) * 0.2, 0.3, z + Math.cos(r.heading) * 0.2);
+    const c = shot.cam(s / (shot.end - shot.start), s, { ...r, x, z, calm: h0 }), d = c.pos.distanceTo(h0); right.subVectors(c.look, c.pos).normalize().cross(V(0, 1, 0));
     return { near: 1.5 / (d * Math.tan(rad(c.fov / 2)) * 4), pan: Math.max(-1, Math.min(1, h0.clone().sub(c.pos).dot(right) / (d * 0.45))) };
   }
   // Puts the field back as the portrait expects it.

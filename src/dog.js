@@ -92,12 +92,12 @@ layout(location=0) out vec4 o0;
 #define POSED
 #endif
 layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3;
-uniform isampler2D uPts; uniform sampler2D uCol, uNrm, uSkin;
+uniform isampler2D uPts; uniform sampler2D uCol, uNrm, uSkin; uniform vec4 uToy; uniform float uBeard;
 ${COMMON}${RIG_GLSL}${FUR_GLSL}
 ivec2 cell(int i){ return ivec2(i & 2047, i >> 11); }
 vec4 pt(int i){ return vec4(texelFetch(uPts, cell(i), 0))/32767.; }
 float packNormal(vec3 n){ n /= abs(n.x)+abs(n.y)+abs(n.z); vec2 o = n.z >= 0. ? n.xy : (1.-abs(n.yx))*vec2(n.x>=0.?1.:-1., n.y>=0.?1.:-1.); o = floor((o*.5+.5)*2047.+.5); return o.x*2048.+o.y; }
-mat3 M, Q; vec3 T, root0, q; vec4 root; float L, soft; vec3 sway;
+mat3 M, Q; vec3 T, root0, q; vec4 root; float L, soft, give; vec3 sway;
 vec4 point(vec4 a, int k){
   vec3 p = a.xyz; mat3 R = mat3(1.); rig(p, R);
   vec3 still = p; float len = length(still-root0)*uSize; p = uSize*(M*p)+T;
@@ -117,7 +117,7 @@ vec4 point(vec4 a, int k){
   if (p.y < floor_) { vec3 o = p-q; p.xz += normalize(o.xz+1e-5)*(floor_-p.y)*.35; p.y = floor_; }
   }
 #endif
-  return vec4(p-q, a.w);
+  return vec4((p-q)*give, a.w);
 }
 void main(){
   int id = int(gl_FragCoord.x) + int(gl_FragCoord.y)*2048;
@@ -127,6 +127,7 @@ void main(){
   gSkull = float(ofSkull(root.xyz)); gJaw = jawShare(inSkull(root.xyz));                // a whole hair moves with the lip it grows from
   blendBones(bone, w, M, T);
   q = root.xyz; Q = mat3(1.); rig(q, Q); root0 = q; q = uSize*(M*q)+T; q.y = max(q.y, groundAt(q.xz)+.002); Q = M*Q;
+  give = 1.-.68*uBeard*gSkull*smoothstep(.105,.055,distance(q,uToy.xyz)/uSize);          // his beard makes room for what he carries
   ivec4 b = ivec4(bone+.5);
 #ifdef LONG
   // Gravity re-hangs hair on a part of him that has tipped over. It may bend a hair but never shove it back up its own length,
@@ -257,6 +258,7 @@ export function createDog(renderer) {
     const cast = both(new THREE.Mesh(none, hair({ SHADOW: 1 }, 3.6))); cast.layers.set(LAYER_SHADOW);                 // a thinned, fattened copy of the coat casts the shadow
     let on = null;
     return {
+      wearing: (kit) => on === kit.coats[n],
       wear(kit) { on = kit.coats[n]; for (const k of ['uPts', 'uCol', 'uNrm']) data[k].value = on[k]; uSkin.value = on.uSkin; on.posed.textures.forEach((t, i) => { data[`uPosed${i}`].value = t; }); drawn.geometry = on.geometry; cast.geometry = on.shade; },
       // From orbit distance hairs are thinner than a pixel, so draw an even thinning of slightly wider ones.
       pose(camera) {
@@ -286,6 +288,14 @@ export function createDog(renderer) {
   }
   dog.fetch = (id) => (asked[id] ??= bring(id).catch((e) => { delete asked[id]; throw e; }));
   dog.has = (id) => id in kits;
+  // Hands all of him to the GPU ahead of time, so that nothing waits for it when he is first drawn.
+  const plain = new THREE.MeshBasicMaterial(), waiting = new THREE.Scene(), speck = new THREE.WebGLRenderTarget(1, 1), handed = new Set();
+  dog.warm = (id) => {
+    if (handed.has(id) || coats[0].wearing(kits[id])) return; handed.add(id); const kit = kits[id];
+    const shapes = [...Object.values(kit.meshes), ...Object.values(kit.coats).flatMap((c) => [c.geometry, c.shade])].map((g) => { const m = new THREE.Mesh(g, plain); m.frustumCulled = false; return m; });
+    for (const c of Object.values(kit.coats)) { for (const t of ['uPts', 'uCol', 'uNrm', 'uSkin']) renderer.initTexture(c[t]); renderer.initRenderTarget(c.posed); }
+    waiting.add(...shapes); renderer.setRenderTarget(speck); renderer.render(waiting, flat); renderer.setRenderTarget(null); waiting.clear();
+  };
   // His bones and measurements change with him: see become() in anatomy.js.
   dog.wear = (id) => { const kit = kits[id]; for (const n of MESHES) for (const m of parts[n]) m.geometry = kit.meshes[n]; coats.forEach((c) => c.wear(kit)); become(id); };
   // Call once per frame, after posing him and before drawing.

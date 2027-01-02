@@ -53,9 +53,10 @@ export const sky = createSky(renderer), field = createField(), toy = createToy()
 scene.add(sky, field, toy);
 export const dog = createDog(renderer);
 await dog.fetch(start); dog.wear(start); scene.add(dog);
-export const who = () => DOG.id;
+export const who = () => DOG.id, size = () => SIZE;
 // Another dog in his place. He has to have been fetched. Whoever draws next must pose him first.
-export function swap(id) { dog.wear(id); standAt(root.position.x, root.position.z, root.heading); try { localStorage.setItem('dog', id); } catch { /* then he is forgotten when the page closes */ } }
+export function swap(id) { dog.wear(id); standAt(root.position.x, root.position.z, root.heading); try { localStorage.setItem('dog', id); } catch { /* then he is forgotten when the page closes */ }
+  const url = new URL(location.href); if (url.searchParams.has('dog')) { url.searchParams.set('dog', id); history.replaceState(null, '', url); } }
 
 // ---- light --------------------------------------------------------------------
 const LIGHTS = {

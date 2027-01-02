@@ -25,7 +25,7 @@ export const RIG = {
 // How he himself is built (dogs.js), which every dog shares the shaders for. Goes wherever RIG goes.
 export const BUILD = {
   uSize: { value: 1 }, uHead: { value: new THREE.Vector4() }, uNape: { value: new THREE.Vector3() }, uTailAt: { value: new THREE.Vector3() }, // the middle of his skull and its scale; where it joins his neck; where his tail swings from
-  uMuzzle: { value: new THREE.Vector2() }, uLoll: { value: 1 }, uPale: { value: 0 }, uEarAt: { value: new THREE.Vector4() },                                                       // where his ears turn, and whether the sides of his head go with them
+  uMuzzle: { value: new THREE.Vector2() }, uLoll: { value: 1 }, uPale: { value: 0 }, uBeard: { value: 0 }, uEarAt: { value: new THREE.Vector4() },                                                       // where his ears turn, and whether the sides of his head go with them
   uIris: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uWedge: { value: 0 }, uLids: { value: [new THREE.Vector3(), new THREE.Vector3()] },
 };
 // Only the pass that poses his hair needs these.
@@ -139,7 +139,7 @@ whenDog(() => {
   BONES.forEach((b, i) => rest[i].set(...b.pivot));
   SOLIDS.forEach(([, a, b, r], i) => { solids[i][1].set(...a); solids[i][2].set(...b); FUR.uRestA.value[i].set(...a, r); FUR.uRestB.value[i].set(...b); });
   const E = DOG.eyes, U = BUILD; U.uSize.value = SIZE; U.uHead.value.set(...HEAD, HEAD_SCALE); U.uNape.value.set(...HEAD_PIVOT); U.uTailAt.value.set(...TAIL_PIVOT);
-  U.uMuzzle.value.set(...DOG.muzzle); U.uEarAt.value.set(...DOG.ears.at, DOG.ears.sides); U.uLoll.value = DOG.loll; U.uPale.value = DOG.pale; U.uWedge.value = E.wedge;
+  U.uMuzzle.value.set(...DOG.muzzle); U.uEarAt.value.set(...DOG.ears.at, DOG.ears.sides); U.uLoll.value = DOG.loll; U.uPale.value = DOG.pale; U.uBeard.value = DOG.beard; U.uWedge.value = E.wedge;
   U.uIris.value[0].set(...E.inner); U.uIris.value[1].set(...E.outer); E.lids.forEach((c, i) => U.uLids.value[i].set(...c));
 });
 const tmp = new THREE.Vector3();
