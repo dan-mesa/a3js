@@ -11,7 +11,9 @@ const TAKES = {
   tit: [6, 1.25, 0, { type: 'bird', kind: 0 }], warbler: [7, 2.60, 0, { type: 'bird', kind: 1 }], blackbird: [6, 1.50, 0, { type: 'bird', kind: 2 }], pigeon: [2, 1.45, 0, { type: 'bird', kind: 3 }],
   bark: [6, 0.42, 0.01, {}], baa: [5, 1.05, 0, {}], maa: [4, 0.72, 0, {}], chime: [1, 1.9, 0, {}], whistle: [1, 1.2, 0, {}],                    // herding
   fling: [3, 1.0, 0.004, {}], snap: [3, 0.3, 0.003, {}],                                                                                           // the long throw
-  knock: [3, 0.62, 0.004, {}], flap: [6, 0.5, 0.003, {}], sniff: [6, 0.24, 0, {}], squeak: [2, 0.42, 0.004, { dur: 0.15 }], honk: [6, 0.55, 0.004, {}], hiss: [3, 0.7, 0, {}], munch: [5, 0.26, 0.004, {}],                                                                                          // the show ring, the runaway kite, Lost Bramble, and the picnic
+  knock: [3, 0.62, 0.004, {}], flap: [6, 0.5, 0.003, {}], sniff: [6, 0.24, 0, {}], squeak: [2, 0.42, 0.004, { dur: 0.15 }], honk: [6, 0.55, 0.004, {}], hiss: [3, 0.7, 0, {}], munch: [5, 0.26, 0.004, {}],
+  plash: [8, 0.34, 0.004, {}], splash: [3, 1.15, 0.006, {}], shake: [2, 1.35, 0.01, {}], tap: [8, 0.12, 0.003, {}], scrabble: [3, 0.48, 0.003, {}], bounce: [3, 0.42, 0.01, {}], flit: [2, 0.5, 0.008, {}],                                                       // what he climbs and wades in
+                                                                                           // the show ring, the runaway kite, Lost Bramble, and the picnic
 };
 const HIS = 0.8, BREATH = 1.9;                                     // how loud he is (the film's close shots are about 1.4), and his breath on top of that
 // Seconds between phrases, and loudness at 42 m.
@@ -83,7 +85,9 @@ export class Meadow {
   }
   #his(e, when, camera) {
     const { pan, d } = this.#bearing(e.x, e.z, camera), k = HIS * clamp(2.7 / d, 0.5, 1.3), v = 0.9 + random() * 0.2, o = { pan: clamp(pan * 1.6, -0.5, 0.5), when, rate: 0.94 + random() * 0.12 }, ring = this.hollow * 0.55;
-    if (e.type === 'step') { const hard = ramp(3.2, 4.8, e.speed), g = k * v * e.gain * (1 + 0.15 * hard) * (1 - 0.35 * e.deep); if (hard < 1) this.#play('step', { ...o, gain: g * (1 - hard), echo: g * (0.05 + ring) }); if (hard > 0) this.#play('pound', { ...o, gain: g * hard, echo: g * (0.07 + ring) });
+    if (e.type === 'step' && e.wet) return void this.#play('plash', { ...o, gain: k * v * e.wet * (0.35 + 0.65 * min(1, e.speed / 5)), echo: 0.03 + ring });
+    if (e.type === 'step' && e.stone) this.#play('tap', { ...o, gain: k * v * e.gain * 0.9, echo: 0.04 });
+    if (e.type === 'step') { const hard = ramp(3.2, 4.8, e.speed), g = k * v * e.gain * (1 + 0.15 * hard) * (1 - 0.35 * e.deep) * (e.stone ? 0.45 : 1); if (hard < 1) this.#play('step', { ...o, gain: g * (1 - hard), echo: g * (0.05 + ring) }); if (hard > 0) this.#play('pound', { ...o, gain: g * hard, echo: g * (0.07 + ring) });
       if (e.deep > 0.05) this.#play('brush', { ...o, gain: k * v * e.deep * (0.25 + 0.55 * min(1, e.speed / 5)) * (hard > 0.5 ? 0.75 : 1), echo: 0 }); }
     else if (TAKES[e.type]) {
       if (e.deep > 0.05 && (e.type === 'leap' || e.type === 'land')) this.#play('brush', { ...o, gain: k * v * e.deep * 0.8 * e.gain, echo: 0 });

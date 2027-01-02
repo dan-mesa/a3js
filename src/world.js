@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { COMMON, SUN_DIR, material } from './shared.js';
 import { ribbonBatch, dataTexture } from './batch.js';
 import { fieldMaterial, FIELD_GLSL, GROUND_VERT, GROUND_FRAG, GRASS_VERT, SEED_FRAG, DAISY_VERT, PLAIN, daisy, pollen } from './field.js';
-import { TERRAIN, CUT, LAWN, HUE_TILE, TALL, height, origin, centreOn, hash, woods, deep, beyond } from './terrain.js';
+import { TERRAIN, CUT, LAWN, HUE_TILE, TALL, height, waves, origin, centreOn, hash, woods, deep, beyond } from './terrain.js';
+import { paintVale } from './vale.js';
+import { around, free, TRUNK } from './stones.js';
 import { PARTING } from './parting.js';
 import { nearest, within, OPEN } from './hollow.js';
 import { FOLD, WAY as FOLD_WAY } from './herd.js';
@@ -47,13 +49,29 @@ function paintHue(renderer) {
   own.uHue.value = rt.texture;
 }
 
-function ground() {
-  const pos = [], idx = [], A = 192, radii = [0]; for (let r = 0.5; r < EARTH; r *= 1.065) radii.push(r); radii.push(EARTH);
-  for (const r of radii) for (let i = 0; i <= A; i++) { const a = (i / A) * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
-  for (let k = 0; k < radii.length - 1; k++) for (let i = 0; i < A; i++) { const a = k * (A + 1) + i, b = a + A + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, endless({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, side: THREE.DoubleSide }));
-  m.frustumCulled = false; m.renderOrder = 6; return m;
+// The ground is a quilt of square patches, each a grid of the same few hundred squares: small patches near him, and each ring of patches beyond twice the size of the last. They lie at fixed places
+// in the world, so the land never crawls as he goes over it, and the corners of each slide on to the coarser grid before that takes over, so nothing is seen to change.
+const QUILT = { n: 24, size: 6, levels: 7, reach: 2.6 };      // squares along a side; metres across the smallest; how many sizes; how far each goes, in its own widths
+class Ground {
+  constructor() {
+    const n = QUILT.n, pos = [], idx = [], MAX = 420; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) pos.push(i, 0, j);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; if ((i + j) & 1) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, b, b + 1, a, b + 1, a + 1); }
+    const g = this.g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    this.at = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aPatch', this.at); this.max = MAX; this.lies = new Map(); this.ball = new THREE.Sphere();
+    this.mesh = new THREE.Mesh(g, endless({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, side: THREE.DoubleSide, defines: { QUILT: QUILT.n.toFixed(1) } })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6;
+  }
+  update(x, z, frustum) {
+    const top = QUILT.levels - 1, s = QUILT.size * 2 ** top; this.n = 0; if (this.lies.size > 6000) this.lies.clear();
+    for (let i = Math.floor((x - EARTH) / s); i <= Math.floor((x + EARTH) / s); i++) for (let j = Math.floor((z - EARTH) / s); j <= Math.floor((z + EARTH) / s); j++) this.#lay(i, j, top, x, z, frustum);
+    this.g.instanceCount = this.n; this.at.clearUpdateRanges(); this.at.addUpdateRange(0, this.n * 4); this.at.needsUpdate = true;
+  }
+  #lay(i, j, level, x, z, frustum) {
+    const s = QUILT.size * 2 ** level, near = Math.hypot(Math.max(0, i * s - x, x - (i + 1) * s), Math.max(0, j * s - z, z - (j + 1) * s)); if (near > EARTH) return;
+    const key = (level * 65536 + (i & 65535)) * 65536 + (j & 65535); let lie = this.lies.get(key); if (lie === undefined) this.lies.set(key, lie = height((i + 0.5) * s, (j + 0.5) * s));
+    this.ball.center.set((i + 0.5) * s - origin.x, lie, (j + 0.5) * s - origin.z); this.ball.radius = s * 0.71 + Math.min(26, 3 + s * 0.5); if (!frustum.intersectsSphere(this.ball)) return;
+    if (level && near < QUILT.reach * s / 2) { for (let k = 0; k < 4; k++) this.#lay(i * 2 + (k & 1), j * 2 + (k >> 1), level - 1, x, z, frustum); return; }
+    if (this.n < this.max) this.at.array.set([i * s - origin.x, j * s - origin.z, s / QUILT.n, QUILT.reach * s], this.n++ * 4);
+  }
 }
 
 // ---- things laid out in square patches -------------------------------------
@@ -212,7 +230,7 @@ class Trees {
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const u = i * n + a, v = j * n + b, x = (u + 0.12 + hash(u, v, 1) * 0.76) * SPACE, z = (v + 0.12 + hash(u, v, 2) * 0.76) * SPACE, w = woods(x, z), luck = hash(u, v, 3);
       const edge = w * (1 - w) * 4, tree = luck < w * 0.62 + 0.004, bush = !tree && hash(u, v, 4) < 0.006 + edge * 0.34;
-      if ((!tree && !bush) || Math.hypot(x - OPEN.x, z - OPEN.z) < 16 || !clearHere(x, z)) continue;                       // room to stand up at the start
+      if ((!tree && !bush) || Math.hypot(x - OPEN.x, z - OPEN.z) < 16 || !clearHere(x, z) || !free(x, z, bush ? 1.4 : 2)) continue;                       // room to stand up at the start
       const kind = tree ? Math.floor(hash(u, v, 5) * 4) : 4 + Math.floor(hash(u, v, 5) * 2), K = KINDS[kind], scale = 0.72 + hash(u, v, 6) * 0.55;
       trees.push({ x, z, y: height(x, z) - 0.03, kind, scale, spin: hash(u, v, 8) * 6.283, hue: hash(u, v, 9), solid: K.shrub ? K.W * scale * 0.62 : K.H * scale * 0.024, H: K.H * scale, W: K.W * scale, low: K.low });
     }
@@ -243,13 +261,13 @@ class Trees {
     return { x: t.x + sx * mid * run, z: t.z + sz * mid * run, sx, sz, long: half * run + t.W * 0.35, wide: t.W * 0.95, stem: lo * run + 1 };
   }
   #shadeSetup() {
-    this.shadeRT = new THREE.WebGLRenderTarget(SHADE.res, SHADE.res, { format: THREE.RedFormat, depthBuffer: false }); own.uShade.value = this.shadeRT.texture;
-    const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2), MAX = 1400; g.index = q.index; g.setAttribute('position', q.attributes.position);
+    this.shadeRT = new THREE.WebGLRenderTarget(SHADE.res, SHADE.res, { format: THREE.RGFormat, depthBuffer: false }); own.uShade.value = this.shadeRT.texture;
+    const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2), MAX = 2000; g.index = q.index; g.setAttribute('position', q.attributes.position);
     this.sa = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.sb = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); g.setAttribute('aA', this.sa); g.setAttribute('aB', this.sb);
     const m = new THREE.Mesh(g, material({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: `attribute vec4 aA, aB; varying vec2 vQ, vW; varying float vStem; void main(){ vQ=position.xy; vStem=aB.z; vec2 l=vec2(position.x*aA.w,position.y*aA.z); vW=l+aB.w; gl_Position=vec4(aA.xy+vec2(aB.y*l.x+aB.x*l.y,-aB.x*l.x+aB.y*l.y),0.,1.); }`,
       fragmentShader: `varying vec2 vQ, vW; varying float vStem; ${COMMON} void main(){ float r=length(vQ), n=fbm2(vW*150.);
-        float a=vStem>.5?smoothstep(1.,.3,abs(vQ.x))*.8:smoothstep(1.02,.62,r+(n-.5)*.75)*mix(.80,1.,smoothstep(.35,.6,n)); gl_FragColor=vec4(a*.93); }` }));
+        float a=vStem>.5&&vStem<1.5?smoothstep(1.,.3,abs(vQ.x))*.8:smoothstep(1.02,.62,r+(n-.5)*.75)*mix(.80,1.,smoothstep(.35,.6,n)); gl_FragColor=vStem>1.5?vec4(0.,smoothstep(1.02,.55,r+(n-.5)*.35)*.93,0.,1.):vec4(a*.93,0.,0.,1.); }` }));
     m.frustumCulled = false; this.shadeScene = new THREE.Scene(); this.shadeScene.add(m); this.shadeG = g; this.shadeMax = MAX;
   }
   // It is painted again when he has gone some way, and whenever the sun has moved a shadow by a few centimetres.
@@ -258,6 +276,8 @@ class Trees {
     const p = SHADE.size / SHADE.res; x = Math.round(x / p) * p; z = Math.round(z / p) * p; this.shadeAt = { x, z, ox: origin.x, oz: origin.z, ax, az, age: 0 };
     const k = 2 / SHADE.size; let n = 0; const add = (X, Z, long, wide, s, stem, own) => { if (n >= this.shadeMax) return; this.sa.array.set([(X - x) * k, (Z - z) * k, long * k, wide * k], n * 4); this.sb.array.set([s.sx, s.sz, stem, own * 9], n * 4); n++; };
     this.around(x, z, SHADE.size / 2 + 30, (c) => { for (const t of c.trees) { const s = this.#cast(t); add(s.x, s.z, s.long, s.wide, s, 0, t.hue); if (!KINDS[t.kind].shrub) add(t.x + s.sx * s.stem / 2, t.z + s.sz * s.stem / 2, s.stem / 2, 0.42, s, 1, t.hue); } });
+    { const flat = Math.hypot(SUN_DIR.x, SUN_DIR.z), sx = -SUN_DIR.x / flat, sz = -SUN_DIR.z / flat, run = Math.min(9, flat / SUN_DIR.y), way = { sx, sz };      // stones lay theirs in a channel of their own, so as not to be darkened by it themselves
+      around(x, z, SHADE.size / 2, (s) => { if (s.soft) return; const t = s.kind >= TRUNK, a = s.a, e = Math.abs(sx * s.s + sz * s.c), f = Math.abs(sx * s.c - sz * s.s), long = Math.hypot(a * f, s.b * e), wide = Math.hypot(a * e, s.b * f), high = Math.max(0, (t ? s.mid + s.a * 0.7 : s.top) - (s.ground ??= height(s.x, s.z))) * run; add(s.x + sx * high / 2, s.z + sz * high / 2, long * 1.02 + high / 2, wide * 1.04, way, 2, s.seed); }); }
     this.sa.needsUpdate = this.sb.needsUpdate = true; this.shadeG.instanceCount = n;
     const r = this.renderer; r.setRenderTarget(this.shadeRT); r.clear(); r.render(this.shadeScene, new THREE.Camera()); r.setRenderTarget(null);
     own.uShadeAt.value.set(x - origin.x, z - origin.z, 1 / SHADE.size);
@@ -275,16 +295,16 @@ class Trees {
 }
 
 export function createWorld(renderer) {
-  paintHue(renderer);
-  const group = new THREE.Group(), layers = [...grass(), daisies()], trees = new Trees(renderer), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
-  group.add(ground(), ...layers.map((l) => l.group), trees.group, pollen({ ENDLESS: 1 }), fireflies());
+  paintHue(renderer); paintVale(waves);
+  const group = new THREE.Group(), layers = [...grass(), daisies()], trees = new Trees(renderer), land = new Ground(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
+  group.add(land.mesh, ...layers.map((l) => l.group), trees.group, pollen({ ENDLESS: 1 }), fireflies());
   return {
     group, trees, height, origin,
     // Lays everything out around x, z (where he is) for this camera. The camera must already be placed.
     update(x, z, camera, back = 0) {
       own.uSee.value.x = back;
       own.uCentre.value.set(x - origin.x, z - origin.z); for (const l of layers) l.update(x, z);
-      frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); trees.update(x, z, frustum);
+      frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); trees.update(x, z, frustum); land.update(x, z, frustum);
     },
     centreOn, thin: (share) => { for (const l of layers) l.thin(share); },
   };

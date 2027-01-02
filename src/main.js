@@ -134,8 +134,8 @@ $('run').onclick = (e) => { e.currentTarget.blur(); listen(); begin(openGame); }
 // Fingers bring up the stick and the jump button; keys put them away again.
 ui.toggle('touch', matchMedia('(hover: none) and (pointer: coarse)').matches);
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') ui.add('touch'); }, true);
-$('leap').onpointerdown = (e) => { e.preventDefault(); game.leap(); listen(); };
-$('leap').onpointerup = () => listen();
+$('leap').onpointerdown = (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); game.leap(true); listen(); };
+$('leap').onpointerup = () => { game.leap(false); listen(); }; $('leap').onpointercancel = () => game.leap(false);
 $('leap').onclick = (e) => { if (e.detail === 0) game.leap(); };                 // pressed by a screen reader, not a finger
 // Keeps a long press or a double tap from selecting, zooming or opening a menu while he is being steered.
 for (const id of ['touchstart', 'contextmenu']) addEventListener(id, (e) => { if (mode === 'game' && e.cancelable && !e.target.closest?.('.quit, .card')) e.preventDefault(); }, { passive: false });
