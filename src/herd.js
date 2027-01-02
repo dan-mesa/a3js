@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { height, slope, deep } from './terrain.js';
 import { DT } from './runner.js';
+import { DOG } from './anatomy.js';
 import { LOG, lay, walls, solid } from './hollow.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils, { sin, cos, hypot, abs, max, min, PI } = Math;
@@ -108,7 +109,7 @@ export class Herd {
     const fx = FOLD.x - him.x, fz = FOLD.z - him.z, L = hypot(fx, fz), hx = sin(him.heading), hz = cos(him.heading); if (L < FOLD.r + 0.6) return [];
     return this.sheep.filter((s) => {
       if (s.home) return false; const x = s.x - him.x, z = s.z - him.z, d = hypot(x, z), along = (x * fx + z * fz) / L, off = abs(x * fz - z * fx) / L;
-      return along > 0.7 && along < min(9.5, L) && off < 0.6 + along * 0.26 && (x * hx + z * hz) / d > 0.6;
+      return along > 0.7 && along < min(9.5 * Math.sqrt(DOG.skill.bark), L) && off < 0.6 + along * 0.26 && (x * hx + z * hz) / d > 0.6;
     });
   }
   #work(him) {
@@ -137,18 +138,19 @@ export class Herd {
   }
 
   // ---- a sheep's mind --------------------------------------------------------------------------
+  // For a dog who is good with them they notice him from a little farther off, keep together far more as they run, and the black one tries it on less.
   #think(s, him) {
-    const dt = DT, dx = s.x - him.x, dz = s.z - him.z, d = hypot(dx, dz) || 0.01, fast = clamp(abs(him.v) / 7, 0, 1), hx = FOLD.x - s.x, hz = FOLD.z - s.z, h = hypot(hx, hz) || 0.01;
+    const dt = DT, { herd } = DOG.skill, close = herd ** 3.4, dx = s.x - him.x, dz = s.z - him.z, d = hypot(dx, dz) || 0.01, fast = clamp(abs(him.v) / 7, 0, 1), hx = FOLD.x - s.x, hz = FOLD.z - s.z, h = hypot(hx, hz) || 0.01;
     // It minds him more the faster he comes, less if he is going by, and less when tall grass hides him. At home it hardly minds him at all.
-    const coming = (sin(him.heading) * dx + cos(him.heading) * dz) / d * Math.sign(him.v || 1), flight = lerp(4.2, 8.2, fast) * s.nerve * (1 - 0.35 * him.deep) * (s.home ? 0.42 : 1), press = (1 - smoothstep(d, flight * 0.26, flight)) * lerp(0.5, 1, smoothstep(coming, -0.4, 0.5));
+    const coming = (sin(him.heading) * dx + cos(him.heading) * dz) / d * Math.sign(him.v || 1), flight = lerp(4.2, 8.2, fast) * s.nerve * herd ** 0.65 * (1 - 0.35 * him.deep) * (s.home ? 0.42 : 1), press = (1 - smoothstep(d, flight * 0.26, flight)) * lerp(0.5, 1, smoothstep(coming, -0.4, 0.5));
     s.fear += (press - s.fear) * ease(press > s.fear ? 9 : 1.3, dt); s.drive = max(0, s.drive - dt); s.watch = !s.home && d < flight * 1.9 ? 1 : 0;
     let wx = 0, wz = 0; const add = (x, z, k) => { wx += x * k; wz += z * k; }; let want = 0;
     if (s.fear > 0.05 || s.drive > 0) {
       add(dx / d, dz / d, 1.5 * press + 0.2); s.to = null; s.next = 1.5 + Math.random() * 3;
-      let cx = 0, cz = 0, ax = 0, az = 0, n = 0; for (const o of this.sheep) { if (o === s || o.home !== s.home) continue; const ex = o.x - s.x, ez = o.z - s.z; if (hypot(ex, ez) > 11) continue; cx += ex; cz += ez; ax += sin(o.heading) * o.v; az += cos(o.heading) * o.v; n++; }
-      if (n) { const l = hypot(cx, cz) / n; if (l > 0.01) add(cx / n / l, cz / n / l, 0.55 * min(1, l / 3)); add(ax / n / 5, az / n / 5, 0.4); }     // safety in numbers
+      let cx = 0, cz = 0, ax = 0, az = 0, n = 0; for (const o of this.sheep) { if (o === s || o.home !== s.home) continue; const ex = o.x - s.x, ez = o.z - s.z; if (hypot(ex, ez) > 11 * herd) continue; cx += ex; cz += ez; ax += sin(o.heading) * o.v; az += cos(o.heading) * o.v; n++; }
+      if (n) { const l = hypot(cx, cz) / n; if (l > 0.01) add(cx / n / l, cz / n / l, 0.55 * close * min(1, l / 3)); add(ax / n / 5, az / n / 5, 0.4 * close); }     // safety in numbers
       if (!s.home) add(hx / h, hz / h, s.drive > 0 ? 2.1 : (h < 13 ? 0.6 : 0.2) + 1.6 * smoothstep(hypot(s.x - START.x, s.z - START.z), FAR + 5, FAR + 20));                                                                    // a bark sends it straight home
-      if (s.kind === 'black' && !s.home && s.drive <= 0) { const k = 0.75 * sin(this.time * 1.9 + s.luck * 9) * s.fear; add(dz / d, -dx / d, k); }              // it tries to slip round him
+      if (s.kind === 'black' && !s.home && s.drive <= 0) { const k = 0.75 / close * sin(this.time * 1.9 + s.luck * 9) * s.fear; add(dz / d, -dx / d, k); }              // it tries to slip round him
       want = lerp(0.6, s.top, s.fear ** 1.1); if (s.drive > 0) want = max(want, s.top * 0.76);
     } else this.#idle(s, d, add, (v) => { want = v; });
     if (s.home && h > FOLD.r - 1.5) { add(hx / h, hz / h, 3 * smoothstep(h, FOLD.r - 1.5, FOLD.r - 0.5)); }

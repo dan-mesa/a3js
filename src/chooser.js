@@ -17,7 +17,7 @@ export function createChooser(stage, { open, fade, start = { x: 0, z: 0 } }) {
   $('dots').innerHTML = IDS.map((id) => `<button aria-label="${DOGS[id].name}"></button>`).join(''); for (const id of ['prev', 'next', 'dots']) $(id).hidden = alone;
   let said = null;
   function say(way = 0) {
-    const n = i + goal, id = who(n); if (said === id) return; said = id; $('name').textContent = DOGS[id].name; $('about').textContent = DOGS[id].about;
+    const n = i + goal, id = who(n); if (said === id) return; said = id; $('name').textContent = DOGS[id].name; $('about').textContent = DOGS[id].about; $('best-at').textContent = DOGS[id].best ?? '';
     $('prev').setAttribute('aria-label', `Previous dog: ${DOGS[who(n - 1)].name}`); $('next').setAttribute('aria-label', `Next dog: ${DOGS[who(n + 1)].name}`);
     [...$('dots').children].forEach((d, k) => d.toggleAttribute('aria-current', IDS[k] === id));
     const c = $('who').classList; c.remove('left', 'right'); if (way) { void $('who').offsetWidth; c.add(way < 0 ? 'left' : 'right'); }

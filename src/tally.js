@@ -6,6 +6,7 @@ import { nearest } from './hollow.js';
 import { GAMES } from './games.js';
 import { award } from './prizes.js';
 import { found } from './finds.js';
+import { DOG } from './anatomy.js';
 
 const { sin, cos, hypot, min, max, PI } = Math, clamp = (x, a, b) => min(b, max(a, x));
 const $ = (id) => document.getElementById(id), number = (n) => n.toLocaleString('en');
@@ -56,7 +57,7 @@ export function createTally() {
     const { was, best, better } = award(NAMES.find((n) => GAMES[n] === on), T);
     card.className = `card ${T.rosette.toLowerCase()}`; $('won').textContent = `${T.rosette} rosette`; $('took').textContent = on.board.took(rules); $('rerun').textContent = on.again;
     $('parts').innerHTML = on.board.parts(rules).map(([k, n]) => `<dt>${k}</dt><dd>${number(n)}</dd>`).join('');
-    $('sum').textContent = number(T.score); $('best').textContent = best ? (was ? `Your best yet. It was ${number(was.score)}.` : 'Your first round. That is the one to beat.') : `Your best is ${number(was.score)}.`; if (better) $('best').textContent += ' The rosette now hangs on its signpost.'; card.hidden = false; rested = false; off = 0;
+    $('sum').textContent = number(T.score); $('best').textContent = best ? (was ? `${DOG.name}’s best yet. It was ${number(was.score)}.` : `${DOG.name}’s first round. That is the one to beat.`) : `${DOG.name}’s best is ${number(was.score)}.`; if (better) $('best').textContent += ' The rosette now hangs on its signpost.'; card.hidden = false; rested = false; off = 0;
   }
 
   return {

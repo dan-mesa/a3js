@@ -52,6 +52,19 @@ which runs again when another dog takes his place. Only one is ever drawn at a t
 
 `src/anatomy.js` has two frames for his head. The measured face is Arlo's, which eyes, lips, teeth and tongue are written in; `stretch` takes a point of it to the dog's own, longer muzzle, `unstretch` brings one back, and `onFace` puts one in the world.
 
+### What each is good at
+
+`skill` in `src/dogs.js` says what a dog is better or worse at than usual, and `best` says it in a few words on the opening screen. 1 is usual, and anything left out is 1.
+
+| | Arlo | Wolfie | What it changes |
+| --- | --- | --- | --- |
+| `turn` | 1 | 0.87 | how tightly he turns at a run (`src/runner.js`). Turning on the spot and at a walk hardly differ |
+| `herd` | 1.35 | 1 | sheep notice him from farther off, keep together as they run, and the black one dodges less (`src/herd.js`) |
+| `nose` | 1 | 1.4 | how far off he sees wisps of scent, and how faint a scent he can follow (`src/search.js`) |
+| `bark` | 1 | 1.4 | how loud it is, and how far off it sends a sheep (`src/runner.js`, `src/herd.js`) |
+
+Anything new that turns on one of these reads `DOG.skill` from `src/anatomy.js`. Speeds and jumps are the same for every dog, and so is what a rosette takes, so each game has to be winnable by all of them: after changing a number, run the [checks](#checking) for that dog.
+
 ## How he moves
 
 - `src/rig.js` deforms skin, fur, eyes and shadow together, in two layers: his face (ears, jaw, tongue, lids) is shaped by formulas,
@@ -127,14 +140,14 @@ He sets out from the middle of a circle of logs, one for each game, 50 metres aw
 Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass in the corner shows each game's picture where its nearest log lies
 and says how far it is, a kite in the shape of a sheep, a hurdle, a diamond, a disc or a ram flies over each, and bleating, barking, flapping or squeaking can be heard from inside when he is close.
 
-The best rosette he has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
+The best rosette the dog has won at a game hangs from the signposts of every log that leads to it, and is still there the next time the page is opened in the same browser.
 
 - `src/hollow.js` is where they lie, what their walls stop, and how much light gets in; it draws nothing. `CIRCLE` is the ones around `OPEN`, where the game begins. `CELL` sets how far apart the rest are, `LEADS` which games they lead to, and `fits` what ground will do.
   `ROUND` in `src/terrain.js` is the size of the circle, its paths (`snake`) and its clearings (`beyond`, which `deep` reads in JavaScript and in the shaders). When a game is added, set its `n` to match
   and choose `turn` again so that the logs lie along their slopes and not across them: for six, 3.40 does best.
   Nothing else grows where they lie (`clearHere` in `src/world.js`). Their light and the path trodden up to them (`logLight`, `worn`) are read by the ground and grass too.
 - `src/log.js` draws the log at three levels of detail, its ivy and signposts, and the kite, which flies higher and larger the farther off he is.
-- `src/prizes.js` keeps the best round and the best rosette of each game in the browser. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
+- `src/prizes.js` keeps each dog's best round and best rosette of each game in the browser, under his id. Arlo's are under the names used before there was a second dog, so nothing won then is lost. `his` names a place to keep anything else that is a dog's own. `createLogs` asks it what to hang, so a new game's rosettes appear by themselves.
 - `src/games.js` lists the games: the rules and scenery of each, its name, and what it puts on the screen. The top of the file says what a new one needs.
 - In `src/game.js`, `mindLog` notices him going in, `led` walks him through while the camera waits outside, and `emerge` brings him out at the other end.
 
@@ -195,7 +208,7 @@ They run from him, so he has to get behind them. When a sheep is between him and
 The round map shows the flags, the strays, the log and which way he faces, and a marker over the flags turns gold when a sheep is lined up.
 
 A ewe is worth 100, a lamb 150 and the black sheep, which strays farthest and dodges, 300. Each one that comes home within 10 seconds of the last multiplies its points, up to ×5,
-so gathering a few first beats fetching them singly. Good barks and time to spare add a little. The best score is kept in the browser.
+so gathering a few first beats fetching them singly. Good barks and time to spare add a little. Each dog's best score is kept in the browser.
 
 - `src/herd.js` is the rules and the sheep's wits, and draws nothing: `START` and `FOLD` are where he sets out and where home is, `KINDS` and `FLOCK` who strays, `TOGETHER` and `MOST` the multiplier, `PAR` the time to beat and `ROSETTES` the scores for each prize.
   He slows behind a sheep (`pace`) so as not to run it over, and one that is chased far off doubles back.
