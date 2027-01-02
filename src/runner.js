@@ -66,7 +66,7 @@ export class Runner {
     for (let i = 0; i < 60; i++) this.step({}); this.was.set(this.now); this.events.length = 0;
   }
   // One bark, on top of whatever else he is doing.
-  bark(gain = 1) { this.woof = 0; this.loud = gain; this.idle = 0; this.#say('bark', gain, { x: this.x + Math.sin(this.heading) * 0.4, z: this.z + Math.cos(this.heading) * 0.4 }); }
+  bark(gain = 1) { this.woof = 0; this.loud = gain; this.idle = 0; this.#say('bark', gain * DOG.skill.bark, { x: this.x + Math.sin(this.heading) * 0.4, z: this.z + Math.cos(this.heading) * 0.4 }); }
   // One sniff.
   sniff(gain = 1) { this.whiff = 0; this.#say('sniff', gain, { x: this.x + Math.sin(this.heading) * 0.4, z: this.z + Math.cos(this.heading) * 0.4 }); }
   // Something that can be heard, where and when it happened. See meadow.js.
@@ -105,7 +105,7 @@ export class Runner {
     if (!this.air) this.v = toward(this.v, want, (sprint ? 5.5 : this.v < 1.2 ? 2.6 : this.v < 2.7 ? 1.9 : 2.8) * dt, (sp > PACE.run && most < sp ? 14 : back ? 7 : lerp(2.4, 4.6, clamp(sp / 7, 0, 1))) * dt);      // held back at a sprint, as in a log, he pulls up hard
     const v = this.v, speed = Math.abs(v), easy = speed / SIZE, k = trotness(easy), r = runness(easy);
     const pivoting = turn !== 0 && speed < 0.2 && !want && free;
-    const spin = (free ? turn : 0) * (pivoting ? 2.1 : lerp(2.1, 1.35, clamp(speed / 7, 0, 1))) * (v < -0.1 ? -0.6 : 1) * (this.air ? 0.35 : 1);
+    const spin = (free ? turn : 0) * (pivoting ? 2.1 : lerp(2.1, 1.35 * DOG.skill.turn, clamp(speed / 7, 0, 1))) * (v < -0.1 ? -0.6 : 1) * (this.air ? 0.35 : 1);
     this.spin += (spin - this.spin) * (1 - Math.exp(-dt * 8)); this.turning += (turn - this.turning) * (1 - Math.exp(-dt * 6));
     // Turn about his middle rather than his chest, then go.
     const mid = -0.09 * SIZE, h0 = this.heading; this.heading += this.spin * dt;

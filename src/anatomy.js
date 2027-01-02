@@ -4,11 +4,11 @@ import { DOGS, FIRST } from './dogs.js';
 
 // Who he is. These change when another dog takes his place (become), and everything worked out from them is worked out again.
 export let DOG, SIZE, HEAD, HEAD_SCALE, HEAD_PIVOT, TAIL_PIVOT;
-const again = [];
+const again = [], USUAL = { turn: 1, herd: 1, nose: 1, bark: 1 };      // see `skill` in dogs.js
 export function whenDog(f) { again.push(f); f(); }                        // runs f now, and each time the dog changes
 export function become(id) {
   if (DOG?.id === id) return; const d = DOGS[id]; if (!d) throw new Error(`no such dog: ${id}`);
-  DOG = { id, ...d }; SIZE = d.size; HEAD_SCALE = d.scale;
+  DOG = { id, ...d, skill: { ...USUAL, ...d.skill } }; SIZE = d.size; HEAD_SCALE = d.scale;
   HEAD = [0, ...d.head];                                                  // skull centre
   HEAD_PIVOT = [0, ...d.pivot];
   TAIL_PIVOT = [0, ...d.root];
