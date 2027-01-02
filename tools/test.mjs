@@ -1,6 +1,7 @@
 // Plays every game with every dog in a real browser, and passes or fails. This is what runs on every change (.github/workflows/test.yml).
 //   npm test                    everything: a minute or two
 //   npm test -- kite wolfie     only the named games, dogs, or `opening`, `film` and `meadow`
+//   npm test -- --part 2/6      the second of six equal shares, to spread the work over several computers
 // For each dog: the opening screen, the film, the meadow, and each game from end to end. He runs in through its log on the real keys, a simple player (players.js) plays a round, and the card at the end is read.
 // It fails if the page reports an error, if a round cannot be finished, or if anything there is to draw never reaches the picture. It does not mind how good the score is, so tuning does not upset it.
 // A picture of each is left in test-pictures/, and all of them together in test-pictures/all.jpg. New dogs (dogs.js) and games (games.js) are found by themselves; a new game needs a player in players.js.
@@ -15,7 +16,9 @@ import { DOGS } from '../src/dogs.js';
 const root = fileURLToPath(new URL('..', import.meta.url)), out = `${root}test-pictures/`, began = Date.now();
 const MOST = 600, EVERY = 15, TRIES = 3;       // seconds a round may last, seconds between looks at it, and how many rounds the player may have to finish one
 const here = process.env.CHROME ?? ['/opt/pw-browsers/chromium'].find(existsSync);
-const server = await createServer({ root, logLevel: 'error', server: { port: 0, hmr: false, forwardConsole: false }, optimizeDeps: { include: ['three'] } }); await server.listen();
+// The clouds are painted once, at a size that takes a processor ten seconds and more. Smaller ones do here.
+const clouds = { name: 'small-clouds', transform: (code, id) => (id.endsWith('/src/sky.js') ? code.replace('CubeRenderTarget(1024', 'CubeRenderTarget(256') : null) };
+const server = await createServer({ root, plugins: [clouds], logLevel: 'error', server: { port: 0, hmr: false, forwardConsole: false }, optimizeDeps: { include: ['three'] } }); await server.listen();
 // Drawn by the processor, so that it gives the same answer on any computer, with or without a graphics card. Each page has a browser to itself, as the pages of one browser wait for each other to draw.
 const launch = () => chromium.launch({ ...(here ? { executablePath: here } : { channel: 'chrome' }), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
 const results = [], pictures = []; rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
@@ -87,12 +90,13 @@ async function sheet() {
 }
 
 let code = 1; try {
-  const dogs = Object.keys(DOGS), asked = process.argv.slice(2), who = dogs.filter((d) => !asked.some((a) => dogs.includes(a)) || asked.includes(d)); let first = await open(who[0]); const { games } = first.about;      // which games there are, only the page can say
+  const dogs = Object.keys(DOGS), asked = process.argv.slice(2), at = asked.indexOf('--part'), [part, parts] = at < 0 ? [1, 1] : asked.splice(at, 2)[1].split('/').map(Number), who = dogs.filter((d) => !asked.some((a) => dogs.includes(a)) || asked.includes(d)); let first = await open(who[0]); const { games } = first.about;      // which games there are, only the page can say
   const all = [{ id: 'opening', name: 'Opening screen', run: opening }, { id: 'film', name: 'The film', run: film }, { id: 'meadow', name: 'The meadow', run: meadow }, ...games.map((game) => ({ id: game.id, name: game.name, game, run: round }))];
   const odd = asked.find((a) => !dogs.includes(a) && !all.some((j) => j.id === a)); need(!odd, `there is no "${odd}". Dogs: ${dogs.join(', ')}. Games: ${all.map((j) => j.id).join(', ')}`);
   const jobs = all.filter((j) => !asked.some((a) => all.some((k) => k.id === a)) || asked.includes(j.id));
-  const pages = Math.max(1, Math.min(4, cpus().length)), each = Math.max(1, Math.floor(pages / who.length)), lines = who.flatMap((dog) => { const left = [...jobs]; return Array.from({ length: Math.min(each, left.length) }, () => () => { const tab = first; first = null; return work(dog, left, tab); }); });
-  await Promise.all(Array.from({ length: pages }, async () => { while (lines.length) await lines.shift()(); }));
+  const shares = who.map((dog, d) => ({ dog, left: jobs.filter((_, i) => (d * jobs.length + i) % parts === part - 1) })).filter((s) => s.left.length);
+  const pages = Math.max(1, Math.min(4, cpus().length)), each = Math.max(1, Math.floor(pages / shares.length)), lines = shares.flatMap(({ dog, left }) => { return Array.from({ length: Math.min(each, left.length) }, () => () => { const tab = first?.about.dog === dog ? first : null; if (tab) first = null; return work(dog, left, tab); }); });
+  await Promise.all(Array.from({ length: pages }, async () => { while (lines.length) await lines.shift()(); })); await first?.browser.close();
   await sheet(); const bad = results.filter((r) => !r.ok).length; code = bad ? 1 : 0;
   console.log(`\n${bad ? `${bad} of ${results.length} failed` : `All ${results.length} passed`} in ${((Date.now() - began) / 1000).toFixed(0)} s. Pictures are in test-pictures/`);
 } catch (e) { console.error(e); } finally { await server.close(); }

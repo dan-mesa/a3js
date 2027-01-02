@@ -13,6 +13,10 @@ jobs:
   play:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -20,10 +24,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm test -- --part ${{ matrix.part }}/6
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pictures
+          name: pictures-${{ matrix.part }}
           path: test-pictures/
+          retention-days: 14

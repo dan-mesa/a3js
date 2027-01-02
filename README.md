@@ -238,7 +238,7 @@ Each thing is worth 200 and the sausages 400, times one more for each in a row w
 
 `npm test` plays every game with every dog, in a real browser, and passes or fails. GitHub does the same on every pull request and on `main`, and keeps the pictures with the run.
 
-- It takes about two minutes. `npm test -- kite wolfie` does only the games and dogs named; `opening`, `film` and `meadow` are names too. It needs Chrome; set `CHROME` to use another one.
+- It takes about two minutes. `npm test -- kite wolfie` does only the games and dogs named; `opening`, `film` and `meadow` are names too. GitHub shares it out over six computers with `--part`. It needs Chrome; set `CHROME` to use another one.
 - For each dog it looks at the opening screen from all round him and at every shot of the film, and wanders about the meadow, chasing rabbits, until he has seen everything in it. Then, for each game, he runs in through its log on the real keys, a simple player (`tools/players.js`) plays a round, the card at the end is read, and he goes back to the meadow.
 - It fails if the page reports an error, if a round cannot be finished in three tries, if the card is wrong, or if anything in a game or the meadow is never seen in the picture. It does not mind the score, so tuning does not upset it.
 - A picture of each is left in `test-pictures/`, all of them together in `all.jpg`.

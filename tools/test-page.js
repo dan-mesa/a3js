@@ -39,6 +39,7 @@
 
   // ---- playing ---------------------------------------------------------------------------
   let game, before, play, bot, real, n, looks = 0, without = 0, best = -1, wake, film; const has = (c) => document.body.classList.contains(c), $ = (id) => document.getElementById(id);
+  const GRASS = 0.4;                                                                  // the share of the grass that is drawn, which is what takes longest. Phones draw less too
   const WHERE = { menu: () => has('choosing') && !$('menu').hidden, film: () => !$('bar').hidden, meadow: () => has('playing') && !has('gaming'), game: () => has('gaming') };
   // One look, and whether it makes a better picture than the last. `broken` says what is wrong with it.
   async function peer(of) { const { seen, spread } = await look(), dog = seen.some((p) => p.of === 'the dog'), count = seen.filter((p) => p.of === of).length; looks++; if (!dog) without++; if (spread < 4) return { broken: 'the picture is all one colour' }; if (dog && count > best) { best = count; return { picture: true }; } }
@@ -57,7 +58,7 @@
     async shot(from, to) { this.wait(to - from); const { seen, spread } = await look(); return { spread, dog: seen.some((p) => p.of === 'the dog') }; },
 
     // In the meadow: in front of a log that leads to this game, facing it.
-    async stand(name) { const { nearest, spot, LOG } = await import('/src/hollow.js'), { him } = game = dogScene.getGame(), h = nearest(him.x, him.z, 1, name)[0]?.h; if (!h) return false; const p = spot(h, -LOG.half - 5); him.place(p.x, p.z, h.heading); game.view.yaw = h.heading; before = new Set(game.world.group.children); this.wait(0.1); return true; },
+    async stand(name) { const { nearest, spot, LOG } = await import('/src/hollow.js'), { him } = game = dogScene.getGame(), h = nearest(him.x, him.z, 1, name)[0]?.h; if (!h) return false; const p = spot(h, -LOG.half - 5); him.place(p.x, p.z, h.heading); game.view.yaw = h.heading; before = new Set(game.world.group.children); game.world.thin(GRASS); this.wait(0.1); return true; },
     async place() { const { GAMES } = await import('/src/games.js'); game = dogScene.getGame(); return { kind: Object.keys(GAMES).find((k) => GAMES[k] === game.kind) ?? null, x: game.him.x, z: game.him.z }; },
     // Gives him to the player in players.js.
     async hand(name, attempt) {
@@ -76,7 +77,7 @@
     // Lets the player wander about the meadow. Returns as `on` does, and is done once everything there is to draw has been seen, but not before he has been about for a while.
     async roam(from, { every, least, most }) {
       const { PLAYERS } = await import('/tools/players.js'), { OPEN } = await import('/src/hollow.js'); game = dogScene.getGame(); real ??= game.update;
-      if (from) { game.him.place(OPEN.x, OPEN.z, OPEN.heading); seed = 1; bot = PLAYERS.meadow(game); n = 0; wake = 120; for (const c of game.world.group.children) watch(c, 'the meadow'); } game.update = (dt) => real(dt, bot(game.him));
+      if (from) { game.world.thin(GRASS); game.him.place(OPEN.x, OPEN.z, OPEN.heading); seed = 1; bot = PLAYERS.meadow(game); n = 0; wake = 120; for (const c of game.world.group.children) watch(c, 'the meadow'); } game.update = (dt) => real(dt, bot(game.him));
       try { while (n++ < most * 60) {
         tick(); if (has('gaming') || has('busy') || game.passing) { if (has('gaming') && !has('busy')) $('roam').click(); continue; }       // he has strayed into a log: back out again
         if (!Number.isFinite(game.him.x + game.him.z + game.him.v)) return { broken: 'he is nowhere' };
