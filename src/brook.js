@@ -24,7 +24,7 @@ void main(){ vec3 V=cameraPosition-vP; float l=length(V); V/=l; float depth=vP.y
   vec3 sky=skyAt(normalize(R)).rgb, body=mix(vec3(.085,.080,.045),vec3(.014,.040,.036),smoothstep(.05,.9,depth))*(uSunCol*sat(uSunDir.y+.15)*.55*sh+uSkyAmb*1.15);
   vec3 H=normalize(V+uSunDir); float glint=pow(sat(dot(N,H)),420.)*9.+pow(sat(dot(N,H)),70.)*.35;
   // Foam: where it is thin at the edge, where it falls, and round him.
-  float lace=rip(run>.02?vFlow.xy*vec2(2.2,8.)-vec2(t*(1.+run*2.2),0.):q*7.+vec2(t*.3,0.)), foam=smoothstep(.50,.78,lace+smoothstep(.07,.0,depth)*.30)*smoothstep(.12,.01,depth)*.55; foam=max(foam,smoothstep(.62-.50*vFlow.z,.92-.42*vFlow.z,lace)*vFlow.z);
+  float lace=rip(run>.02?vFlow.xy*vec2(2.2,8.)-vec2(t*(1.+run*2.2),0.):q*7.+vec2(t*.3,0.)), foam=smoothstep(.52,.80,lace+smoothstep(.035,.0,depth)*.26)*smoothstep(.055,.004,depth)*.38; foam=max(foam,smoothstep(.62-.50*vFlow.z,.92-.42*vFlow.z,lace)*vFlow.z);
   vec2 dq=besideDog(vP.xz)/vec2(.23,.50); float ring=length(dq-vec2(0.,-.1)); foam=max(foam,uBob*smoothstep(1.35,1.02,ring)*smoothstep(.55,.85,lace+.25)); foam=max(foam,sat(wake)*.35);
   vec3 c=body*thick*(1.-f)+sky*f*mix(.55,1.,ds)+uSunCol*glint*sh*near; float a=max(thick*(1.-f)+f,0.); vec3 white=vec3(.80,.84,.84)*(uSunCol*sat(uSunDir.y*.8+.25)*sh*.62+uSkyAmb*1.1); c=mix(c,white,foam); a=mix(a,1.,foam);
   float edge=smoothstep(-.02,.012,depth); c=haze(c/max(a,.001),vP)*a; gl_FragColor=vec4(c,a)*edge; }`;

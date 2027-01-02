@@ -8,7 +8,7 @@ import { origin } from './terrain.js';
 const MAX = 420, { random, sin, cos, sqrt, exp, PI } = Math, any = (a, b) => a + (b - a) * random();
 export const WATER = 0, GRASS = 1, DUST = 2, HAY = 3;
 // How big each is, how long it lasts, how hard it is pulled down and how much the air holds it back.
-const KIND = [{ size: [0.006, 0.017], life: [0.5, 1.0], pull: 9, air: 0.6 }, { size: [0.010, 0.022], life: [0.6, 1.3], pull: 6, air: 3.2 }, { size: [0.10, 0.26], life: [0.5, 1.1], pull: -0.25, air: 3.5 }, { size: [0.010, 0.024], life: [0.8, 1.7], pull: 3.6, air: 3.4 }];
+const KIND = [{ size: [0.005, 0.013], life: [0.5, 1.0], pull: 9, air: 0.6 }, { size: [0.010, 0.022], life: [0.6, 1.3], pull: 6, air: 3.2 }, { size: [0.10, 0.26], life: [0.5, 1.1], pull: -0.25, air: 3.5 }, { size: [0.010, 0.024], life: [0.8, 1.7], pull: 3.6, air: 3.4 }];
 
 export function createSpray() {
   const g = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(MAX * 3), 3), look = new THREE.BufferAttribute(new Float32Array(MAX * 4), 4); at.setUsage(THREE.DynamicDrawUsage); look.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', at); g.setAttribute('aLook', look); g.setDrawRange(0, 0);

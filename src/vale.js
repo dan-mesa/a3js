@@ -136,3 +136,5 @@ export const PLACES = [
   { id: 'giant', name: 'The Fallen Giant', x: -96, z: 97, r: 13 },
 ];
 export { TRAILS, beside };
+// The running water that is loudest from a place: where it is, how far, and how much it falls there (0 to 1). For the ear.
+export function murmur(x, z) { let best = null; if (!inVale(x, z)) return best; for (const line of BROOK) for (let i = 1; i < line.length; i++) { const p = line[i], q = line[i - 1], fall = min(1, 0.16 + max(0, q[5] - p[5]) / (hypot(p[0] - q[0], p[1] - q[1]) || 1) * 2.4), d = hypot(p[0] - x, p[1] - z), loud = fall / (1 + (d / 5) ** 2); if (d < 55 && (!best || loud > best.loud)) best = { x: p[0], z: p[1], d, fall, loud }; } return best; }

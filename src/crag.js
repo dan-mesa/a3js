@@ -2,7 +2,7 @@
 // his paws come down on what is seen. They are gathered afresh whenever he has gone a few metres.
 import * as THREE from 'three';
 import { COMMON } from './shared.js';
-import { FIELD_GLSL } from './field.js';
+import { FIELD_GLSL, BUMP_GLSL } from './field.js';
 import { endless } from './world.js';
 import { origin, height } from './terrain.js';
 import { around, SLAB, HEX, TRUNK } from './stones.js';
@@ -24,13 +24,13 @@ varying vec3 vP, vN, vL; varying vec4 vLook; ${COMMON}
 float lump(vec3 p){ return vnoise(p.xz+p.y*.7)*.6+vnoise(vec2(p.x+p.y,p.z*1.3-p.y)*1.9+7.)*.4; }
 vec3 shape(vec3 q){ float c=cos(q.x), s=sin(q.x);
 #ifdef ROLL
-  float log_=step(3.5,aLook.y), v=q.y*aShape.y, bump=lump(vec3(c,v*.9,s)*2.+aLook.x*40.)-.5, r=aShape.x*q.z*(1.+bump*mix(.03,.16,log_)+log_*.05*sin(q.x*5.+v*.6));
+  float log_=step(3.5,aLook.y), v=q.y*aShape.y, root=step(5.2,aLook.y), bump=lump(vec3(c,v*.9,s)*mix(2.,5.,root)+aLook.x*40.)-.5, r=aShape.x*q.z*(1.+bump*mix(mix(.03,.16,log_),.42,root)+log_*.05*sin(q.x*5.+v*.6)); v+=root*(lump(vec3(c*q.z*3.,2.,s*q.z*3.))-.5)*.5;
   v+=log_*(step(.9,abs(q.y))*(vnoise(vec2(q.x*1.6+aLook.x*9.,q.z*3.))-.5)*.35)*aShape.x; return vec3(c*r,v*aShape.z+s*r,v);
 #else
 #ifdef COLUMN
   float r=1./max(abs(c),max(abs(c*.5+s*.8660),abs(c*.5-s*.8660))); return vec3(c*r*aShape.x*q.y,-aShape.z*q.z-.025*step(.97,q.y)*step(q.z,.1),s*r*aShape.x*q.y);
 #else
-  float n=aShape.w, r=pow(pow(abs(c)+1e-4,n)+pow(abs(s)+1e-4,n),-1./n), t=max(0.,(q.y-.72)/.28), lip=min(.22,min(aShape.z*.3,aShape.x*.3)); vec2 p=vec2(c*aShape.x,s*aShape.y)*r*q.y;
+  float n=aShape.w, r=pow(pow(abs(c)+1e-4,n)+pow(abs(s)+1e-4,n),-1./n), t=max(0.,(q.y-.72)/.28), lip=min(.24,min(aShape.z*.3,aShape.x*.3)); lip*=.25+1.5*vnoise(vec2(c,s)*1.7+aLook.x*33.); vec2 p=vec2(c*aShape.x,s*aShape.y)*r*q.y;
   float y=-lip*(1.-sqrt(max(0.,1.-t*t)))*(1.-q.z)-mix(lip,aShape.z,q.z)*step(.001,q.z), rough=lump(vec3(p.x,y*1.3,p.y)*(.9/max(.35,aShape.x))+aLook.x*50.)-.5;
   p*=1.+rough*.20*smoothstep(.6,1.,q.y)+.05*q.z; y+=rough*.05*smoothstep(.35,1.,q.y)*min(1.,aShape.x); return vec3(p.x,y,p.y);
 #endif
@@ -43,14 +43,15 @@ void main(){ vec3 q=position, p=shape(q), a=shape(q+vec3(.08,0.,0.))-shape(q-vec
   b=q.z>.001?shape(q+vec3(0.,0.,.06))-shape(q-vec3(0.,0.,.06)):shape(q+vec3(0.,.03,0.))-shape(q-vec3(0.,.03,0.)); n=cross(b,a); n=q.y<.1?vec3(0.,1.,0.):normalize(n+vec3(0.,1e-5,0.)); if(q.z<=.001&&n.y<0.) n=-n;
 #endif
   float c=cos(aPlace.w), s=sin(aPlace.w); vL=p; vN=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z); vP=aPlace.xyz+vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); vLook=aLook; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
-const FRAG = /* glsl */ `varying vec3 vP, vN, vL; varying vec4 vLook; uniform vec2 uAway; ${COMMON}${FIELD_GLSL}
-void main(){ vec3 V=cameraPosition-vP; float d=length(V), near=smoothstep(16.,4.,d), tone=vLook.y, rough=.5; vec3 N=normalize(vN), F=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(F,V)<0.) F=-F; if(dot(N,F)<0.) N=-N;
+const FRAG = /* glsl */ `varying vec3 vP, vN, vL; varying vec4 vLook; uniform vec2 uAway; ${COMMON}${FIELD_GLSL}${BUMP_GLSL}
+void main(){ vec3 V=cameraPosition-vP; float d=length(V), near=closeUp(d), tone=vLook.y, rough=.5; vec3 N=normalize(vN), F=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(F,V)<0.) F=-F; if(dot(N,F)<0.) N=-N;
   vec3 L=vL+vec3(vLook.x*90.,vLook.x*40.,vLook.x*70.), c; float up=vP.y-vLook.w, occ=mix(.30,1.,smoothstep(-.05,.42,up));
-  if(tone>4.5){ gl_FragColor=vec4(haze(vec3(.012,.010,.008),vP),1.); return; }                                                       // the dark inside a wall
+  if(tone>4.5&&tone<5.2){ gl_FragColor=vec4(haze(vec3(.012,.010,.008),vP),1.); return; }                                                       // the dark inside a wall
 #ifdef ROLL
   if(tone<3.5){ float r=length(vL.xy); bool end=abs(vL.z)>.592;     // hay, rolled up
     float a=atan(vL.y,vL.x), coil=end?sin(r*62.+a+vnoise(vec2(a*5.,r*9.)+L.x)*2.5)*.5+.5:vnoise(vec2(vL.z*46.+L.x,a*5.))*.6+vnoise(vec2(vL.z*130.,a*14.))*.4, wisp=vnoise(vec2(a*(end?30.:9.),(end?r*50.:vL.z*90.))+L.xy);
     c=mix(vec3(.205,.135,.040),vec3(.640,.480,.190),sat(coil*.65+wisp*.5)*.85+.05); c*=end?mix(.75,1.,smoothstep(.0,.5,r)):mix(.8,1.,smoothstep(.0,.03,abs(abs(vL.z)-.28))); rough=coil; }
+  else if(tone>5.2){ float a=atan(vL.y,vL.x), r=length(vL.xy), root=vnoise(vec2(a*5.+vnoise(vec2(r*3.,a*2.))*2.,r*1.3)+L.x), fine=vnoise(vec2(a*19.,r*7.)+L.z), clod=vnoise(vL.xy*7.)*.6+vnoise(vL.xy*19.)*.4; c=mix(vec3(.040,.026,.014),vec3(.150,.098,.056),clod); c=mix(c,vec3(.235,.175,.115)*(.6+.6*fine),smoothstep(.56,.70,root+(fine-.5)*.2)); occ*=.55+.45*smoothstep(.2,.6,clod); rough=clod*.6+root*.4; }    // torn up by the roots, with the earth still in them
   else { float a=atan(vL.y,vL.x), ridge=vnoise(vec2(a*6.,vL.z*2.1)+L.x)*.6+vnoise(vec2(a*17.,vL.z*6.)+L.z)*.4, r=length(vL.xy), moss=smoothstep(.42,.80,N.y*.55+vnoise(L.xz*2.2)*.5+(ridge-.5)*.3)*vLook.z;
     c=mix(vec3(.036,.028,.021),vec3(.205,.168,.128),smoothstep(.25,.75,ridge)); c=mix(c,mix(vec3(.045,.080,.012),vec3(.150,.215,.030),ridge),moss);
     rough=ridge; }
@@ -63,7 +64,7 @@ void main(){ vec3 V=cameraPosition-vP; float d=length(V), near=smoothstep(16.,4.
   else { N=normalize(N+F*.75); c=stone(L,N,200.,near,vLook.z,rough); if(tone>1.5) c=c*vec3(1.22,1.14,1.0)+.01; }
 #endif
 #endif
-  N=normalize(N+(rough-.5)*near*.55*vec3(N.z,.6,-N.x));
+  N=bumped(vP,N,rough,.036*(.3*smoothstep(22.,5.,d)+.7*near));
   vec2 g=vP.xz+uAway*max(0.,up); float e=max(abs(g.x-uShadeAt.x),abs(g.y-uShadeAt.y))*uShadeAt.z, sun=1.-texture2D(uShade,(g-uShadeAt.xy)*uShadeAt.z+.5).r*smoothstep(.5,.45,e);
   vec3 H=normalize(normalize(V)+uSunDir);
   sun*=sunThrough(vP,34.,.01,.004); c=c*(uSunCol*sat(dot(N,uSunDir))*sun*mix(.6,1.,occ)+ambient(N)*occ*1.05)+uSunCol*pow(sat(dot(N,H)),22.)*.022*sun;

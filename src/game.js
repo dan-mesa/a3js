@@ -102,7 +102,7 @@ export function createGame(stage) {
     return false;
   }
   // Puts everything back as the portrait and the film expect it.
-  game.leave = () => { clear(); stage.setLight('day'); rabbits.hide(); treasure.hide(); pass = null; world.group.visible = false; stage.field.visible = true; stage.dog.far = 1; stage.light.onDog = 1; U.uDogShade.value = 1; if (game.level !== null) { stage.pace.slower = null; stage.spend(); } FUR.uTilt.value.set(0, 0); RIG.uDeep.value.set(0, 0); press.off(); parting.off(); down.clear(); };
+  game.leave = () => { clear(); stage.setLight('day'); rabbits.hide(); treasure.hide(); pass = null; world.group.visible = false; stage.field.visible = true; stage.dog.far = 1; stage.light.onDog = 1; U.uDogShade.value = 1; if (game.level !== null) { stage.pace.slower = null; stage.spend(); } FUR.uTilt.value.set(0, 0); RIG.uDeep.value.set(0, 0); RIG.uWet.value.set(-9, 0); press.off(); parting.off(); down.clear(); };
 
   // ---- what the player is asking for --------------------------------------------
   game.key = (code, on) => {
@@ -196,6 +196,7 @@ export function createGame(stage) {
     look.set(at.x + Math.sin(yaw) * ahead - ox, at.y + 0.10 + 0.08 * view.deep + 0.42 * view.up, at.z + Math.cos(yaw) * ahead - oz); stage.setLens(view.fov + 5 * view.deep + 6 * view.up + 15 * narrow); camera.lookAt(look); camera.updateMatrixWorld();   // held upright, a phone needs a wider lens to see the land around him
     stage.followPose(n.heading, him.on || him.swim > 0 ? () => n.ground : (x, z) => height(x + ox, z + oz), { x: n.tiltX, z: n.tiltZ });
     const inside = light(lying[0], cx, cz), dark = game.hollow = 1 - inside.sky; if (dark > 0.02) RIG.uDeep.value.set(n.ground + lerp(-0.3, 2.1, dark), 1.2); else RIG.uDeep.value.set(n.ground + TALL * him.deep, TALL * him.deep);
+    if (play || !him.damp) RIG.uWet.value.set(-9, 0); else RIG.uWet.value.set(n.y + him.wet, smoothstep(him.damp, 0, 0.85));
     U.uDogShade.value = 1 - 0.85 * smoothstep(n.high, 0, 0.8);
     sun += (world.trees.sunAt(cx, cz) * inside.sun - sun) * 0.25; stage.light.onDog = sun;
     // Grass: his footprints, and the tips each moving foot pushes ahead of it.

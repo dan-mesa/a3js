@@ -69,9 +69,10 @@ function byHand(add) {
     for (let k = 0; k < 2; k++) if (h(i * 3 + k, seed + 3) < 0.62) { const q = Math.round(h(i * 3 + k, seed + 4) * 1.99) * 3 + k, w = q * PI / 3 + PI / 6 - 0.2 + PI / 6; add(HEX, x + cos(w) * a * 1.5, z + sin(w) * a * 1.5, { a: a * 0.72, top: top - 0.16 - 0.3 * h(i * 3 + k, seed + 5), foot: M - 2.2, yaw: 0.2, tone: 1, moss: 0.6 }); } } };
   line([35.8, -127.2], [41.5, -147.8], 11, 0.66, 0.28, 0.62, 1); line([44.5, -160.4], [46, -176.6], 7, 0.62, 0.40, 0.95, 11);
   rock(add, 41.2, -155.6, 0.95, 0.7, 0.62, { yaw: 0.4 }); rock(add, 40.2, -157.0, 0.8, 1.1, 1.18, { yaw: 1.2 });
-  // The Leap: a shelf of rock on either side of the gorge, six metres apart.
+  // The Leap: a shelf of rock on either side of the gorge, five and a half metres apart. The far bank is the higher, so on the near side three broad steps lead up to where he takes off.
   const gx = -58, gz = -141, nx = 0.39, nz = 0.921; for (const s of [1, -1]) { const at = (k, side = 0) => [gx + nx * s * k + nz * side, gz + nz * s * k - nx * side], back = g(...at(6.7)) + 0.07, shelf = (k, side, a, b, yaw, n, top, deep_) => { const [x, z] = at(k, side); add(SLAB, x, z, { a, b, yaw, n, top, foot: top - deep_, moss: 0.7 }); };
-    shelf(4.8, 0, 1.55, 1.8, 0.40, 4.5, back, 0.9); shelf(5.0, 2.1, 1.1, 1.4, 0.9, 3, back - 0.10, 2.4); shelf(4.7, -2.2, 1.15, 1.25, 0.1, 3, back - 0.30, 2.6); }
+    const up = s > 0 ? 0.26 : 0; if (up) for (const [k, side, a, b, yaw, down] of [[6.9, 0.1, 1.5, 1.4, 0.36, 0.07], [8.2, -0.2, 1.35, 1.1, 0.5, -0.12], [9.5, 0.1, 1.2, 1.0, 0.3, -0.31]]) shelf(k, side, a, b, yaw, 3.5, back + down, 0.9);
+    shelf(4.8, 0, 1.55, 1.8, 0.40, 4.5, back + up, 4.4); shelf(5.0, 2.1, 1.1, 1.4, 0.9, 3, back - 0.10, 4.2); shelf(4.7, -2.2, 1.15, 1.25, 0.1, 3, back - 0.30, 3.8); }
   // A tree has come down across the gorge farther up: another way over.
   { const x = -21, z = -148.4, s = sin(0.26), c = cos(0.26), b = 7.4, p = g(x + s * b, z + c * b) - 0.30, q = g(x - s * b, z - c * b) - 0.30; trunk(add, x, z, 0.26, 0.44, b, (p + q) / 2, (p - q) / (2 * b)); }
   // Fallen rock along the foot of the gorge, and boulders beside every drop of the brook above the mere.
@@ -82,7 +83,7 @@ function byHand(add) {
   for (const [x, z, a, b, up, yaw] of [[172.6, -69.4, 1.7, 1.2, 1.35, 0.5], [170.6, -67.2, 1.3, 1.0, 0.85, 1.3], [173.6, -72.4, 1.2, 1.5, 0.95, 0.1], [174.9, -69.6, 1.3, 1.5, 2.05, 0.9], [169.0, -65.6, 0.8, 0.7, 0.45, 0.4], [172.2, -74.8, 0.7, 0.9, 0.42, 2]]) rock(add, x, z, a, b, up, { yaw, n: 3 });
   // Hob's Tor: slabs stacked by the weather, with lesser ones to climb by, and boulders strewn down the sides.
   const ty = g(-77, -226), T = (x, z, a, b, from, to, yaw, n = 3.2) => add(SLAB, -77 + x, -226 + z, { a, b, top: to === null ? g(-77 + x, -226 + z) + 0.40 : ty + to, foot: ty + from, yaw, n, moss: 0.45 });
-  T(0, 0, 4.3, 3.5, -0.8, 0.95, 0.3); T(3.6, 4.0, 1.15, 0.95, -0.9, 0.26, 0.9); T(5.5, 5.2, 0.9, 0.8, -1.4, null, 0.3); T(-0.9, -0.4, 3.0, 2.5, 0.85, 2.28, 0.5); T(2.4, 0.9, 0.95, 0.8, 0.85, 1.62, 0.2); T(-1.3, -0.9, 1.9, 1.6, 2.15, 3.60, 0.1); T(0.95, -0.2, 0.95, 0.85, 2.15, 2.94, 1.1);
+  T(0, 0, 4.3, 3.5, -0.8, 0.95, 0.3); T(3.6, 4.0, 1.15, 0.95, -0.9, 0.26, 0.9); T(5.5, 5.2, 0.9, 0.8, -1.4, null, 0.3); T(-0.9, -0.4, 3.0, 2.5, 0.85, 2.28, 0.5); T(2.4, 0.9, 0.95, 0.8, 0.85, 1.62, 0.2); T(-1.3, -0.9, 1.9, 1.6, 2.15, 3.60, 0.1); T(0.75, -1.35, 1.15, 1.0, 2.15, 2.92, 1.1);
   T(-8.5, 3.5, 1.9, 1.5, -1, 1.7, 1.2); T(-8.9, 3.3, 1.3, 1.2, 1.6, 2.9, 0.8); T(-6.4, 4.6, 0.9, 0.8, -1, 0.72, 0.1); T(6.8, -6.0, 1.6, 2.1, -1, 1.45, 0.7); T(5.2, -7.6, 0.9, 1.0, -1, 0.70, 0);
   for (let i = 0; i < 46; i++) { const a = h(i, 20) * TAU, r = lerp(13, TOR.r * 0.86, sqrt(h(i, 21))), x = TOR.x + sin(a) * r, z = TOR.z + cos(a) * r, w = 0.32 + 0.85 * h(i, 22) ** 2; if (covered(x, z, waves) > 0.75 && slope(x, z).x ** 2 < 0.02) continue; rock(add, x, z, w, w * (0.7 + 0.5 * h(i, 23)), w * (0.55 + 0.35 * h(i, 24)), { yaw: h(i, 25) * 6, n: 2.4 + h(i, 26) }); }
   // The Nine Stones: a ring of them, each a little taller than the last.

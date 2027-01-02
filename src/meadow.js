@@ -2,8 +2,9 @@
 // synthesiser (synth.js) writes a set of short takes when the game opens, and these are placed as things happen.
 import { synthesise, openAir, RATE } from './sound.js';
 import { woods, origin } from './terrain.js';
+import { murmur } from './vale.js';
 
-const { min, max, sin, exp, hypot, floor, random, PI } = Math, clamp = (x, a, b) => min(b, max(a, x)), ramp = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const { min, max, sin, exp, sqrt, hypot, floor, random, PI } = Math, clamp = (x, a, b) => min(b, max(a, x)), ramp = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 // name: [how many different takes, seconds of each, seconds kept from before its moment, what to ask synth.js for]
 const TAKES = {
   step: [10, 0.36, 0.016, {}], pound: [10, 0.40, 0.012, {}], brush: [9, 0.62, 0, {}], leap: [3, 0.50, 0.01, {}], land: [3, 0.85, 0.012, {}], sit: [2, 0.95, 0.09, { type: 'settle' }], rise: [2, 0.70, 0, { type: 'rustle', dur: 0.4 }],
@@ -28,6 +29,8 @@ export class Meadow {
     const n = RATE * 5, d = (this.noise = ctx.createBuffer(1, n, RATE)).getChannelData(0); for (let i = 0; i < n; i++) d[i] = random() * 2 - 1;
     // Crickets: short trills of a high note, a few to a second, with rests. Heard only by night.
     const c = (this.crickets = ctx.createBuffer(1, RATE * 6, RATE)).getChannelData(0); for (let t = 0.1, k = 0; t < 5.7; t += ++k % 7 ? 0.42 : 1.1) for (let p = 0; p < 4; p++) { const a = floor((t + p * 0.042) * RATE), m = floor(RATE * 0.026); for (let i = 0; i < m; i++) c[a + i] += sin(PI * i / m) ** 2 * sin(2 * PI * 4150 * i / RATE) * (0.6 + 0.13 * p); }
+    // A brook: some hundreds of bubbles, each a short rising note, over a soft wash.
+    const w = (this.babble = ctx.createBuffer(1, RATE * 7, RATE)).getChannelData(0); let wash = 0; for (let i = 0; i < w.length; i++) { wash += (d[i % n] - wash) * 0.09; w[i] = wash * 0.16; } for (let k = 0; k < 560; k++) { const f = 300 * 2 ** (random() * 2.3), m = floor(RATE * (0.014 + 9 / f + random() * 0.02)), a = floor(random() * (w.length - m)), up = 0.25 + random() * 0.5, g = (0.05 + 0.12 * random() ** 3) * sqrt(500 / f); let p = 0; for (let i = 0; i < m; i++) { const u = i / m; p += 2 * PI * f * (1 + up * u) / RATE; w[a + i] += sin(p) * g * min(1, u * 9) * (1 - u) ** 2; } } for (let i = 0; i < 2000; i++) { const u = i / 2000; w[i] = w[i] * u + w[w.length - 2000 + i] * (1 - u); }
     this.ready = this.#record().catch((e) => console.warn('Only the wind will be heard:', e));
   }
   // Asks for every take in one long strip, then cuts it up.
@@ -52,6 +55,7 @@ export class Meadow {
       src.connect(band).connect(gain).connect(side).connect(this.air.out); src.start(now, i * 0.77); return { src, f: band.frequency, g: gain.gain };
     });
     for (const [i, pan] of [-0.7, 0.6].entries()) { const src = ctx.createBufferSource(), g = ctx.createGain(), side = ctx.createStereoPanner(); src.buffer = this.crickets; src.loop = true; src.playbackRate.value = 1 - i * 0.07; g.gain.value = 0; side.pan.value = pan; src.connect(g).connect(side).connect(this.air.out); src.start(now, i * 1.3); this.beds.push({ src, f: null, g: g.gain }); }
+    { const src = ctx.createBufferSource(), band = ctx.createBiquadFilter(), g = ctx.createGain(), side = ctx.createStereoPanner(); src.buffer = this.babble; src.loop = true; src.loopEnd = this.babble.duration - 2000 / RATE; band.type = 'lowpass'; band.Q.value = 0; g.gain.value = 0; src.connect(band).connect(g).connect(side).connect(this.air.out); src.start(now); this.beds.push({ src, f: band.frequency, g: g.gain, pan: side.pan }); }
     this.steered = -1; this.wood = 0; for (const b of this.birds) { b.perch = null; b.next = now + 1 + random() * b.least; }
   }
   stop() {
@@ -73,7 +77,7 @@ export class Meadow {
   }
 
   // Once a frame, after the picture is drawn, with what he has just done (`him.events`) and where the camera is.
-  update({ him, world, events, hollow = 0, night = 0 }, camera) {
+  update({ him, world, events, play, hollow = 0, night = 0 }, camera) {
     this.night = night;
     this.hollow = hollow; if (!this.on) return; const now = this.ctx.currentTime, first = him.events[0]?.at ?? 0;
     for (const e of him.events) this.#his(e, e.at - first, camera);
@@ -81,7 +85,7 @@ export class Meadow {
     for (const s of this.singing) s.pan.setTargetAtTime(this.#bearing(s.x, s.z, camera).pan, now, 0.05);
     if (this.singing.length && this.singing[0].until < now) this.singing.shift();
     if (this.takes) for (const b of this.birds) if (now > b.next) { if (night > 0.5) b.next = now + 2 + random() * 6; else this.#sing(b, him, world, camera, now); }
-    if (now - this.steered > 0.05) { this.steered = now; this.#steer(him, now); }
+    if (now - this.steered > 0.05) { this.steered = now; this.#steer(him, now, camera, !!play); }
   }
   #his(e, when, camera) {
     const { pan, d } = this.#bearing(e.x, e.z, camera), k = HIS * clamp(2.7 / d, 0.5, 1.3), v = 0.9 + random() * 0.2, o = { pan: clamp(pan * 1.6, -0.5, 0.5), when, rate: 0.94 + random() * 0.12 }, ring = this.hollow * 0.55;
@@ -137,7 +141,8 @@ export class Meadow {
     if (pans) { this.singing.push({ pan: pans, x, z, until: now + 3 }); this.singing.sort((p, q) => p.until - q.until); }
     b.left--; b.next = now + b.least + random() * (b.most - b.least);
   }
-  #steer(him, t) {
+  #steer(him, t, camera, playing) {
+    const near = playing ? null : murmur(him.x, him.z), brook = this.beds[8]; brook.g.setTargetAtTime(near ? 0.62 * sqrt(near.loud * near.fall) * (1 - 0.6 * this.hollow) : 0, t, 0.25); if (near) { brook.f.setTargetAtTime(900 + 5200 * near.loud, t, 0.2); const b = this.#bearing(near.x, near.z, camera); brook.pan.setTargetAtTime(b.pan * min(1, near.d / 5), t, 0.15); }
     const fast = clamp(Math.abs(him.v) / 7.2, 0, 1), set = (i, gain, f) => { const b = this.beds[i]; b.g.setTargetAtTime(gain, t, 0.07); b.f.setTargetAtTime(f, t, 0.07); };
     const gust = (pan, f) => max(0.12, 0.55 + 0.3 * sin(t * 0.42 + pan * 3) + 0.2 * sin(t * 1.13 + f));                // the film's breeze
     [[-0.8, 320, 0.085], [0.8, 390, 0.085], [0.1, 2600, 0.013]].forEach(([pan, f, gain], i) => { const k = gust(pan, f); set(i, gain * 1.3 * k, f * (0.8 + 0.4 * k)); });
