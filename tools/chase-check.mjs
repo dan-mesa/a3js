@@ -8,13 +8,7 @@ let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return se
 
 // Single trees stand in the way too: the same ones as in world.js would need a screen, so here only whole woods stop him.
 const trees = (x, z, r) => { const i = Math.floor(x / 8), j = Math.floor(z / 8); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const X = (a + 0.12 + hash(a, b, 1) * 0.76) * 8, Z = (b + 0.12 + hash(a, b, 2) * 0.76) * 8; if (hash(a, b, 3) >= woods(X, Z) * 0.62 + 0.004) continue; const d = hypot(x - X, z - Z), gap = 0.25 + r - d; if (gap > 0) return { gap, x: (x - X) / (d || 1), z: (z - Z) / (d || 1) }; } return null; };
-export function player(chase, sloppy) {
-  let wait = -1; const late = [];
-  return (him) => {
-    const to = chase.lead(him), err = wrap(atan2(to.x - him.x, to.z - him.z) - him.heading); late.push(abs(err) < 0.05 ? 0 : clamp(sign(err) * Math.min(1, abs(err) * 3), -1, 1));
-    if (wait < 0 && chase.ripe) wait = rand() * sloppy; const jump = wait >= 0 && (wait -= DT) < 0; return { forward: abs(err) > 1.9 && him.v > 3 ? 0 : 1, turn: late.length > 6 ? late.shift() : 0, jump };
-  };
-}
+const { kite: player } = await import('./players.js');
 const rounds = +(process.argv[2] ?? 8), sloppy = +(process.argv[3] ?? 0.25), all = [];
 for (let n = 0; n < rounds; n++) {
   seed = n * 7919 + 1; const chase = new Chase({ block: trees }), him = new Runner({ ground: height, slope, deep, block: (x, z, r) => chase.block(x, z, r) }), log = [], from = spot(WAY, 4.5); him.place(from.x, from.z, WAY.heading); chase.begin(); chase.running = true; him.held = 1.4; const play = player(chase, sloppy);
