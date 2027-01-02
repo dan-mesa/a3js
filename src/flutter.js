@@ -12,6 +12,7 @@ import { SIZE } from './anatomy.js';
 
 const { sin, cos, hypot, abs, max, min, exp, floor, PI } = Math, TAU = PI * 2, clamp = (x, a, b) => min(b, max(a, x));
 export const WINGS = [['brimstone', 'A brimstone'], ['blue', 'A common blue'], ['tip', 'An orange tip'], ['lady', 'A painted lady'], ['peacock', 'A peacock'], ['swallow', 'A swallowtail']];
+const UP = 1.34;                                                     // how far above what he stands on, for a dog of ordinary size: out of reach until he jumps
 const SHOW = 85, MET = 2.6, MAX = 28;                                // metres off that they are drawn, and seconds from being met to being gone
 
 // ---- where they are --------------------------------------------------------------
@@ -20,8 +21,8 @@ const OVER = [['mere', 3, 1], ['spout', 2, 0], ['tor', 3, 4], ['marsh', 1, 2], [
 let fixed = null; function byHand() {
   const all = [], add = (id, x, z, y, kind) => all.push({ key: id, x, z, y, kind: WINGS[kind][0], luck: hash(floor(x * 9), floor(z * 9), 21) });
   for (const [id, n, kind] of OVER) { const p = PLACES.find((q) => q.id === id), on = [], tops = []; around(p.x, p.z, p.r + 6, (s) => { if (!s.soft && !s.small) tops.push(s); });
-    const up = (s) => (s.up ??= floorAt(s.x, s.z, 1e6) - height(s.x, s.z)); for (const s of tops.sort((a, b) => up(b) - up(a))) { if (on.length >= n) break; if (on.some((o) => hypot(o.x - s.x, o.z - s.z) < p.r * 0.45)) continue; on.push(s); add(`${id}${on.length}`, s.x, s.z, floorAt(s.x, s.z, 1e6) + 0.98 * SIZE, kind); } }
-  for (const [id, x, z, y, kind] of LEAPS) add(id, x, z, y ?? max(floorAt(x, z, 1e6), water(x, z, height(x, z)) ?? -99) + 1.05 * SIZE, kind); return all;
+    const up = (s) => (s.up ??= floorAt(s.x, s.z, 1e6) - height(s.x, s.z)); for (const s of tops.sort((a, b) => up(b) - up(a))) { if (on.length >= n) break; if (on.some((o) => hypot(o.x - s.x, o.z - s.z) < p.r * 0.45)) continue; on.push(s); add(`${id}${on.length}`, s.x, s.z, floorAt(s.x, s.z, 1e6) + UP * SIZE, kind); } }
+  for (const [id, x, z, y, kind] of LEAPS) add(id, x, z, y ?? max(floorAt(x, z, 1e6), water(x, z, height(x, z)) ?? -99) + UP * SIZE, kind); return all;
 }
 const home = () => (fixed ??= byHand());
 export const COUNT = () => home().length;
@@ -33,7 +34,7 @@ export class Flutter {
   clear() { this.events.length = 0; this.flies = []; this.look = 0; }
   step(him, dt) {
     this.time += dt; if ((this.look -= dt) < 0) { this.look = 0.6; const was = this.flies, near = (f) => hypot(f.x - him.x, f.z - him.z) < SHOW; const now = home().filter((f) => near(f) && !taken('wings', f.key));
-      for (const o of outcrops(him.x, him.z, SHOW)) { const key = `w${floor(o.x)},${floor(o.z)}`; if (taken('wings', key)) continue; const k = hash(floor(o.x), floor(o.z), 31), s = o.reduce((a, b) => (b.top > a.top ? b : a)); now.push({ key, x: s.x, z: s.z, y: floorAt(s.x, s.z, 1e6) + 0.98 * SIZE, kind: WINGS[k < 0.3 ? 5 : floor((k - 0.3) / 0.7 * 5)][0], luck: k * 7 % 1, wild: true }); }
+      for (const o of outcrops(him.x, him.z, SHOW)) { const key = `w${floor(o.x)},${floor(o.z)}`; if (taken('wings', key)) continue; const k = hash(floor(o.x), floor(o.z), 31), s = o.reduce((a, b) => (b.top > a.top ? b : a)); now.push({ key, x: s.x, z: s.z, y: floorAt(s.x, s.z, 1e6) + UP * SIZE, kind: WINGS[k < 0.3 ? 5 : floor((k - 0.3) / 0.7 * 5)][0], luck: k * 7 % 1, wild: true }); }
       this.flies = [...now.map((f) => was.find((w) => w.key === f.key) ?? { ...f, met: -1 }), ...was.filter((w) => w.met >= 0 && w.met < MET && !now.some((f) => f.key === w.key))]; }
     const hx = him.x + sin(him.heading) * 0.34 * SIZE, hz = him.z + cos(him.heading) * 0.34 * SIZE, hy = him.Y + 0.60 * SIZE;
     for (const f of this.flies) {

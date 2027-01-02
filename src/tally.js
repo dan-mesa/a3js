@@ -24,7 +24,7 @@ export function createTally() {
   function purse(e) { const [pic, what] = PURSE[e.type], el = $('purse'); el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${e.n ? `${number(e.n)}<small> of ${e.of}</small>` : number(found(what).n)}</b>`; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); purseFor = 4.5; }
   function pop(text, e, camera, look) {
     const p = project(e.x, e.y, e.z, camera), el = document.createElement('b'); el.textContent = text; if (look) el.className = look; if (p.behind) { p.x = innerWidth / 2; p.y = innerHeight * 0.4; }
-    el.style.left = `${clamp(p.x, 70, innerWidth - 70)}px`; el.style.top = `${clamp(p.y, 130, innerHeight - 120)}px`; pops.append(el); el.onanimationend = () => el.remove();
+    pops.append(el); const half = el.offsetWidth / 2 + 14; el.style.left = `${clamp(p.x, half, max(half, innerWidth - half))}px`; el.style.top = `${clamp(p.y, 130, innerHeight - 120)}px`; el.onanimationend = () => el.remove();
   }
 
   // Drawn with the way the camera looks at the top, and him in the middle.

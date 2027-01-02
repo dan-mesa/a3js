@@ -6,6 +6,7 @@ import { DT } from './runner.js';
 import { DOG, SIZE } from './anatomy.js';
 import { OPEN, nearest, spot } from './hollow.js';
 import { WIND, winding, width } from './search.js';
+import { free } from './stones.js';
 import { found, note, taken } from './finds.js';
 
 const { sin, cos, hypot, abs, max, min, exp, atan2, floor, PI } = Math, clamp = (x, a, b) => min(b, max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ramp = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }, toward = (x, to, by) => x + clamp(to - x, -by, by);
@@ -24,7 +25,7 @@ const first = (() => { const { h } = nearest(OPEN.x + sin(OPEN.heading) * 50, OP
 const open = (x, z) => deep(x, z) < 0.01 && woods(x, z) < 0.03;
 function inCell(i, j) {
   const key = `${i},${j}`; let b = cells.get(key); if (b !== undefined) return b; b = null;
-  for (let k = 0; k < 12 && !b; k++) { const x = (i + 0.08 + 0.84 * hash(i, j, 7000 + k * 2)) * CELL, z = (j + 0.08 + 0.84 * hash(i, j, 7001 + k * 2)) * CELL, g = slope(x, z, 0.8); if (hypot(x - OPEN.x, z - OPEN.z) > 62 && open(x, z) && open(x + 1.5, z) && open(x - 1.5, z) && open(x, z + 1.5) && open(x, z - 1.5) && hypot(g.x, g.z) < 0.2 && nearest(x, z)[0]?.d > 9) b = { x, z, key }; }
+  for (let k = 0; k < 12 && !b; k++) { const x = (i + 0.08 + 0.84 * hash(i, j, 7000 + k * 2)) * CELL, z = (j + 0.08 + 0.84 * hash(i, j, 7001 + k * 2)) * CELL, g = slope(x, z, 0.8); if (hypot(x - OPEN.x, z - OPEN.z) > 62 && open(x, z) && open(x + 1.5, z) && open(x - 1.5, z) && open(x, z + 1.5) && open(x, z - 1.5) && hypot(g.x, g.z) < 0.2 && nearest(x, z)[0]?.d > 9 && free(x, z, 1.2)) b = { x, z, key }; }
   if (cells.size > 1500) cells.clear(); cells.set(key, b); return b;
 }
 export function buried(x, z, r) { const out = hypot(first.x - x, first.z - z) < r ? [first] : []; for (let i = floor((x - r) / CELL); i <= floor((x + r) / CELL); i++) for (let j = floor((z - r) / CELL); j <= floor((z + r) / CELL); j++) { const b = inCell(i, j); if (b && hypot(b.x - x, b.z - z) < r) out.push(b); } return out; }

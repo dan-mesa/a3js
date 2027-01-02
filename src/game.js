@@ -51,7 +51,9 @@ export function createGame(stage) {
   const plain = (x, z, r) => { let out = trees(x, z, r); for (const h of lying) { const w = walls(h, x, z, r); if (w && (!out || w.gap > out.gap)) out = w; } return out; };
   // In the open meadow there are things to climb as well, which stop only what is lower than they are. A game keeps him on plain ground.
   const block = (x, z, r, y = height(x, z)) => { if (play) return play.block(x, z, r, true); const a = plain(x, z, r), b = stop(x, z, r, y); return a && b ? (a.gap > b.gap ? a : b) : a ?? b; };
-  const warren = new Warren({ block }), bury = new Bury(), flutter = new Flutter();                         // the rabbits of the open meadow, what is buried there, and its butterflies
+  // Rabbits do not swim: water turns them back up the bank.
+  const dry = (x, z, r) => { const hit = block(x, z, r); if (hit || !inVale(x, z) || water(x, z, height(x, z) + 0.06) === null) return hit; const g = slope(x, z, 1), l = Math.hypot(g.x, g.z) || 1; return { gap: 0.12, x: g.x / l, z: g.z / l }; };
+  const warren = new Warren({ block: dry }), bury = new Bury(), flutter = new Flutter();                         // the rabbits of the open meadow, what is buried there, and its butterflies
   const him = new Runner({ ground: (x, z, y) => (play ? height(x, z) : floorAt(x, z, y)), slope, block, deep, stand: (x, z, y) => (play ? null : under(x, z, y)), water: (x, z, g) => (play ? null : water(x, z, g)) }), press = new Press(renderer), parting = new Parting(renderer);
   const down = new Set(), mouse = { x: 0, y: 0 }; let leap = false, late = 0, sun = 1, time = 0, mapped = 0;
   const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0, up: 0, peek: 0, stand: 0, near: 1, rise: 0, lull: 0, jolt: 0, jolting: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();

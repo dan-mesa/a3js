@@ -67,7 +67,7 @@ export const light = { onDog: 1 }; // share of the sun that reaches him
 function shine(L) {
   SUN_DIR.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - L.sun[1]), THREE.MathUtils.degToRad(L.sun[0])); U.uAway.value.set(-SUN_DIR.x / SUN_DIR.y, -SUN_DIR.z / SUN_DIR.y);
   U.uSunCol.value.setRGB(...L.col); U.uSkyAmb.value.setRGB(...L.sky); U.uGndAmb.value.setRGB(...L.ground); U.uHaze.value.setRGB(...L.haze); U.uHazeSun.value.setRGB(...L.hazeSun); U.uDisc.value.setRGB(...L.disc);
-  U.uNight.value = L.night; U.uDim.value = L.dim; U.uFlies.value = L.flies; U.uMist.value.set(...L.mist); U.uMistCol.value.setRGB(...L.mistCol); post.exposure = L.exposure; post.glare = L.disc[0]; post.vivid = 1.12 - 0.47 * L.night;              // there is little colour to be seen by moonlight
+  U.uNight.value = L.night; U.uDim.value = L.dim; U.uFlies.value = L.flies; U.uMist.value.set(...L.mist); U.uMistCol.value.setRGB(...L.mistCol); post.exposure = L.exposure; post.glare = L.disc[0]; post.shafts = 0.016 * (0.25 + 0.75 * L.warm) * (1 - L.night); post.vivid = 1.12 - 0.47 * L.night;              // there is little colour to be seen by moonlight
 }
 export function setLight(name) {
   const L = LIGHTS[name]; if (setLight.now === name) return; setLight.now = name;

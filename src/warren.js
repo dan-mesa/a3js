@@ -6,6 +6,7 @@ import { DT, PACE } from './runner.js';
 import { SIZE } from './anatomy.js';
 import { OPEN, nearest } from './hollow.js';
 import { ROUND } from './terrain.js';
+import { free, water } from './stones.js';
 
 const { sin, cos, hypot, abs, max, min, exp, atan2, floor, sign, PI } = Math, TAU = PI * 2, clamp = (x, a, b) => min(b, max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ramp = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const wrap = (a) => a - TAU * Math.round(a / TAU), ease = (rate) => 1 - exp(-rate * DT), toward = (x, to, up, down = up) => x + clamp(to - x, -down, up);
@@ -24,15 +25,15 @@ const BELOW = [14, 30];                                              // seconds 
 // One warren in most squares of CELL metres, wherever there is room: short grass in the middle, and three burrows `OUT` metres off that can be reached without crossing tall grass.
 const CELL = 95, OUT = [36, 47], GRAZE = 8.5, cells = new Map();
 export const MOUTH = 0.50;                                           // metres from the middle of a burrow's mound to the way in
-const open = (x, z) => deep(x, z) < 0.02 && woods(x, z) < 0.10;
+const open = (x, z) => deep(x, z) < 0.02 && woods(x, z) < 0.10, wet = (x, z) => water(x, z, height(x, z)) !== null;
 function inCell(i, j) {
   const key = `${i},${j}`; let w = cells.get(key); if (w !== undefined) return w; w = null; const h = (k) => hash(i, j, 3000 + k);
   for (let k = 0; k < 120 && !w; k++) {
     const x = (i + 0.1 + 0.8 * h(k * 2)) * CELL, z = (j + 0.1 + 0.8 * h(k * 2 + 1)) * CELL; if (hypot(x - OPEN.x, z - OPEN.z) < ROUND.r + 17 || !open(x, z)) continue;
-    let fits = nearest(x, z)[0]?.d > 20; for (let a = 0; a < 8 && fits; a++) fits = open(x + sin(a * PI / 4) * 6, z + cos(a * PI / 4) * 6) && (a % 2 || open(x + sin(a * PI / 4) * GRAZE, z + cos(a * PI / 4) * GRAZE)); if (!fits) continue;
+    let fits = nearest(x, z)[0]?.d > 20; for (let a = 0; a < 8 && fits; a++) fits = open(x + sin(a * PI / 4) * 6, z + cos(a * PI / 4) * 6) && (a % 2 || open(x + sin(a * PI / 4) * GRAZE, z + cos(a * PI / 4) * GRAZE)); if (!fits || !free(x, z, GRAZE)) continue;
     const holes = []; for (let n = 0; n < 3; n++) for (let t = 0; t < 14; t++) {
-      const a = (n + h(300 + k * 50 + n * 15 + t) * 0.8) * TAU / 3, r = lerp(...OUT, h(9000 + k * 50 + n * 15 + t)) * (t < 8 ? 1 : 0.75), X = x + sin(a) * r, Z = z + cos(a) * r, g = slope(X, Z, 1); let thick = 0; for (let s = 1; s < 10; s++) thick += open(lerp(x, X, s / 10), lerp(z, Z, s / 10)) ? 0 : 1;
-      if (thick > 1 || woods(X, Z) > 0.03 || !open(X, Z) || !open(X - sin(a) * 2, Z - cos(a) * 2) || hypot(g.x, g.z) > 0.22 || hypot(X - OPEN.x, Z - OPEN.z) < ROUND.r + 7 || nearest(X, Z)[0]?.d < 9) continue; holes.push({ x: X, z: Z, face: a + PI, key: `${key},${n}` }); break;      // each looks back to where they graze
+      const a = (n + h(300 + k * 50 + n * 15 + t) * 0.8) * TAU / 3, r = lerp(...OUT, h(9000 + k * 50 + n * 15 + t)) * (t < 8 ? 1 : 0.75), X = x + sin(a) * r, Z = z + cos(a) * r, g = slope(X, Z, 1); let thick = 0; for (let s = 1; s < 10; s++) thick += wet(lerp(x, X, s / 10), lerp(z, Z, s / 10)) ? 9 : open(lerp(x, X, s / 10), lerp(z, Z, s / 10)) ? 0 : 1;
+      if (thick > 1 || woods(X, Z) > 0.03 || !open(X, Z) || !open(X - sin(a) * 2, Z - cos(a) * 2) || hypot(g.x, g.z) > 0.22 || hypot(X - OPEN.x, Z - OPEN.z) < ROUND.r + 7 || nearest(X, Z)[0]?.d < 9 || !free(X, Z, 1.6)) continue; holes.push({ x: X, z: Z, face: a + PI, key: `${key},${n}` }); break;      // each looks back to where they graze
     }
     if (holes.length > 1) w = { key, x, z, holes, count: 3 + floor(h(-7) * 2.99), i, j };
   }

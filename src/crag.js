@@ -73,7 +73,7 @@ void main(){ vec3 V=cameraPosition-vP; float d=length(V), near=closeUp(d), tone=
 export function createCrags() {
   const group = new THREE.Group(), sets = { fine: [FINE, 30, {}], rough: [ROUGH, 12, {}], column: [COLUMN, 6, { COLUMN: 1 }], roll: [ROLL, 18, { ROLL: 1 }] };
   for (const k in sets) { const [rings, n, defines] = sets[k], g = grid(rings, n), m = new THREE.Mesh(g, endless({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, defines })); m.frustumCulled = false; m.renderOrder = 1; m.name = `crag-${k}`; group.add(m); sets[k] = { g, m, n: 0 }; }
-  let was = null;
+  group.name = 'crags'; let was = null;
   const put = (k, s) => { const S = sets[k], n = S.n; if (n >= MAX) return; S.n++; const { aPlace, aShape, aLook } = S.g.attributes, o = n * 4, roll = s.kind >= TRUNK, core = s.bare ? 0.05 : 0;
     aPlace.array.set([s.x - origin.x, roll ? s.mid : s.top - core, s.z - origin.z, s.yaw], o); aShape.array.set([s.a - core, s.b - core * 0.5, roll ? s.tilt : s.top - core - s.foot, s.n], o); aLook.array.set([s.seed, s.bare ? 5 : s.tone, s.moss, s.ground ??= height(s.x, s.z)], o); };
   // Gathers what is round a place, if he has moved far enough from where that was last done.

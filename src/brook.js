@@ -22,7 +22,7 @@ void main(){ vec3 V=cameraPosition-vP; float l=length(V); V/=l; float depth=vP.y
   float f=.02+.98*pow(1.-sat(dot(N,V)),5.); f=mix(f,min(f,.72),run);
   float sh=treeShade(vP.xz)*sunThrough(vP,20.,.0,.01), ds=dogShade(vP.xz), thick=1.-exp(-max(0.,depth)*mix(3.4,2.2,run));
   vec3 sky=skyAt(normalize(R)).rgb, body=mix(vec3(.085,.080,.045),vec3(.014,.040,.036),smoothstep(.05,.9,depth))*(uSunCol*sat(uSunDir.y+.15)*.55*sh+uSkyAmb*1.15);
-  vec3 H=normalize(V+uSunDir); float glint=pow(sat(dot(N,H)),420.)*9.+pow(sat(dot(N,H)),70.)*.35;
+  vec3 H=normalize(V+uSunDir); float glint=pow(sat(dot(N,H)),420.)*6.5+pow(sat(dot(N,H)),70.)*.25;
   // Foam: where it is thin at the edge, where it falls, and round him.
   float lace=rip(run>.02?vFlow.xy*vec2(2.2,8.)-vec2(t*(1.+run*2.2),0.):q*7.+vec2(t*.3,0.)), foam=smoothstep(.52,.80,lace+smoothstep(.035,.0,depth)*.26)*smoothstep(.055,.004,depth)*.38; foam=max(foam,smoothstep(.62-.50*vFlow.z,.92-.42*vFlow.z,lace)*vFlow.z);
   vec2 dq=besideDog(vP.xz)/vec2(.23,.50); float ring=length(dq-vec2(0.,-.1)); foam=max(foam,uBob*smoothstep(1.35,1.02,ring)*smoothstep(.55,.85,lace+.25)); foam=max(foam,sat(wake)*.35);
@@ -51,7 +51,7 @@ export function createBrook() {
   c.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); c.setIndex(ci); c.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(set.flatMap((s) => s.slice(0, 4))), 4)); c.setAttribute('aIs', new THREE.InstancedBufferAttribute(new Float32Array(set.flatMap((s) => s.slice(4, 7))), 3)); c.instanceCount = set.length;
   const collars = new THREE.Mesh(c, endless({ ...blend, vertexShader: `attribute vec4 aAt; attribute vec3 aIs; varying vec3 vP; varying vec2 vQ; varying float vR, vI; void main(){ float c=cos(aAt.w), s=sin(aAt.w); vec2 p=position.xz*aIs.xy; vec4 w=modelMatrix*vec4(aAt.x+c*p.x+s*p.y,aAt.y,aAt.z-s*p.x+c*p.y,1.); vP=w.xyz; vQ=position.xz; vR=position.y; vI=aIs.z; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `varying vec3 vP; varying vec2 vQ; varying float vR, vI; ${COMMON}${FIELD_GLSL} void main(){ float a=atan(vQ.x,vQ.y), lap=sin(uTime*1.6+vI*40.+a*2.)*.05+sin(uTime*2.7+vI*9.-a*3.)*.03, n=vnoise(vQ*9.+vI*30.+uTime*.25), k=smoothstep(1.17+lap,1.06+lap,vR+(n-.5)*.10)*.55+smoothstep(.035,.0,abs(vR-1.27-lap*1.4+(n-.5)*.05))*.22; k*=smoothstep(.25,.55,n+.2); gl_FragColor=vec4(haze(vec3(.78,.82,.82)*(uSunCol*.34*treeShade(vP.xz)+uSkyAmb),vP)*k,k); }` })); collars.renderOrder = 11; collars.frustumCulled = false; collars.name = 'water-laps';
-  group.add(water, collars); let next = 0;
+  group.name = 'brook'; group.add(water, collars); let next = 0;
   // A ring spreads from a place, `strong` from 0 to 1. `t` is the picture's own clock.
   group.ring = (x, z, t, strong) => { const r = rings.value[next = (next + 1) % RINGS]; r.set(x - origin.x, z - origin.z, t, strong); };
   group.place = (swim) => { if (group.position.x !== -origin.x || group.position.z !== -origin.z) { for (const r of rings.value) r.w = 0; group.position.set(-origin.x, 0, -origin.z); } bob.value = swim; };
