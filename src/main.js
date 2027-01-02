@@ -103,18 +103,30 @@ $('play').onclick = () => { sound.wake(); begin(() => openFilm()); };
 $('leave').onclick = () => through(openPortrait);
 
 // ---- game --------------------------------------------------------------------
-let game, meadow, briefly = 0;
+let game, meadow, briefly = 0, halted = false;
 // The browser allows sound only once a key or button has been pressed, so this is called on each until it is heard.
-function listen() { if (meadow && sound.ctx.state === 'running') return; sound.wake(); meadow ??= new Meadow(sound.ctx, sound.gain); if (mode === 'game') meadow.start(); }
+function listen() { if (halted) return; if (meadow && sound.ctx.state === 'running') return; sound.wake(); meadow ??= new Meadow(sound.ctx, sound.gain); if (mode === 'game') meadow.start(); }
 const getGame = () => { if (game) return game; game = createGame(stage); game.onPass = (name) => through(name ? () => startGame(name) : endGame, 0.7); game.onStart = () => { $('hint').classList.add('gone'); clearTimeout(briefly); briefly = setTimeout(() => $('brief').classList.add('gone'), GAMES[gaming]?.prompt ? 4000 : 8500); }; return game; };
-function openGame() { chooser.settle(); getGame().enter(); mode = 'game'; ui.remove('choosing'); ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('quit').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); tally.find(); meadow?.start(); }
-function leaveGame() { game.leave(); tally.close(); meadow?.stop(); chooser.home(); mode = 'portrait'; ui.add('choosing'); ui.remove('playing'); $('hint').hidden = $('quit').hidden = $('hush').hidden = true; $('place').classList.remove('on'); $('menu').hidden = false; }
+function openGame() { chooser.settle(); getGame().enter(); mode = 'game'; ui.remove('choosing'); ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('halt').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); tally.find(); meadow?.start(); }
+function leaveGame() { game.leave(); tally.close(); meadow?.stop(); chooser.home(); mode = 'portrait'; ui.add('choosing'); ui.remove('playing'); $('hint').hidden = $('halt').hidden = $('hush').hidden = true; $('place').classList.remove('on'); $('menu').hidden = false; }
 // Within it are others (games.js), each at the other end of a hollow log. Running in starts one (game.js), and running back out ends it.
 const arrive = (name) => { const p = $('place'); p.textContent = name; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); };
-let gaming = null; const tally = createTally(), leaveSays = (text, label = text) => { $('quit').title = text; $('quit').setAttribute('aria-label', label); };
-function startGame(name) { const g = GAMES[name]; clearTimeout(briefly); game.begin(name); gaming = name; ui.add('gaming'); tally.open(g); $('hint').classList.add('gone'); $('brief').firstElementChild.innerHTML = g.brief; $('brief').hidden = false; $('brief').classList.remove('gone'); ui.toggle('prompt', !!g.prompt); leaveSays(g.stop); arrive(g.name); }
-function endGame() { game.end(); gaming = null; ui.remove('gaming', 'prompt'); tally.find(); arrive('The Meadow'); $('brief').hidden = true; leaveSays('Leave', 'Leave the game'); }
-const goBack = () => through(gaming ? endGame : leaveGame);
+let gaming = null; const tally = createTally();
+function startGame(name) { const g = GAMES[name]; clearTimeout(briefly); game.begin(name); gaming = name; ui.add('gaming'); tally.open(g); $('hint').classList.add('gone'); $('brief').firstElementChild.innerHTML = g.brief; $('brief').hidden = false; $('brief').classList.remove('gone'); ui.toggle('prompt', !!g.prompt); arrive(g.name); }
+function endGame() { game.end(); gaming = null; ui.remove('gaming', 'prompt'); tally.find(); arrive('The Meadow'); $('brief').hidden = true; }
+// Pausing stops the clock, the dog, the picture and the sound, and nothing is lost: a round ends only by choosing to from here. The page does it by itself if the player goes elsewhere.
+function halt() {
+  if (mode !== 'game' || halted || onDark) return; halted = true; game.release(); game.events = []; if (meadow) sound.ctx.suspend(); ui.add('halted');
+  $('reminder').innerHTML = gaming ? `<p>${GAMES[gaming].brief}</p>` : $('hint').innerHTML; $('afresh').hidden = !gaming; $('away-to').textContent = gaming ? 'Back to the meadow' : 'Leave the game'; $('pause').showModal(); $('pause').scrollTop = 0;
+}
+function unhalt() { halted = false; ui.remove('halted'); if (meadow && !document.hidden) sound.ctx.resume(); }
+function resume() { if (!halted || onDark) return; $('pause').close(); unhalt(); listen(); }
+const instead = (fn) => { if (through(() => { unhalt(); fn(); })) $('pause').close(); };      // everything stays stopped until the page is black
+$('halt').onclick = (e) => { e.currentTarget.blur(); halt(); };
+$('resume').onclick = resume;
+$('afresh').onclick = () => { const again = gaming; instead(() => startGame(again)); };
+$('away-to').onclick = () => instead(gaming ? endGame : leaveGame);
+$('pause').oncancel = (e) => { e.preventDefault(); resume(); };                   // the back gesture on some phones
 $('rerun').onclick = (e) => { e.currentTarget.blur(); listen(); const again = gaming; if (again) through(() => startGame(again)); };
 $('roam').onclick = () => through(endGame);
 $('run').onclick = (e) => { e.currentTarget.blur(); listen(); begin(openGame); };
@@ -127,16 +139,16 @@ $('leap').onclick = (e) => { if (e.detail === 0) game.leap(); };                
 // Keeps a long press or a double tap from selecting, zooming or opening a menu while he is being steered.
 for (const id of ['touchstart', 'contextmenu']) addEventListener(id, (e) => { if (mode === 'game' && e.cancelable && !e.target.closest?.('.quit, .card')) e.preventDefault(); }, { passive: false });
 $('hush').onclick = (e) => { e.currentTarget.blur(); listen(); mute(!sound.muted); };
-$('quit').onclick = (e) => { e.currentTarget.blur(); goBack(); };
 addEventListener('keydown', (e) => {
   if (mode !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') { goBack(); return e.preventDefault(); }
+  if (e.key === 'Escape' || e.code === 'KeyP') { if (!e.repeat) halted ? resume() : halt(); return e.preventDefault(); }
+  if (halted) return;
   if (e.code === 'Space' && e.target.closest?.('button')) return;              // space on a focused button presses it
   if (e.key === 'm' && !e.repeat) { listen(); mute(!sound.muted); }
   if (game.key(e.code, true)) { ui.remove('touch'); listen(); e.preventDefault(); }
 });
 addEventListener('keyup', (e) => { if (mode === 'game') game.key(e.code, false); });
-addEventListener('blur', () => game?.release());
+addEventListener('blur', () => { game?.release(); if (game?.play?.running && !game.play.done) halt(); });      // another window is in front: only a round has anything to lose
 stage.renderer.domElement.addEventListener('pointerdown', (e) => { if (mode === 'game') { e.target.setPointerCapture(e.pointerId); game.pointer('down', e); listen(); } });
 for (const type of ['move', 'up', 'cancel']) stage.renderer.domElement.addEventListener(`pointer${type}`, (e) => { if (mode === 'game') { game.pointer(type, e); if (type === 'up') listen(); } });
 
@@ -168,8 +180,8 @@ addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); if (document.hidden) game?.release();
-  if (mode === 'game' && meadow) sound.ctx[document.hidden ? 'suspend' : 'resume'](); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); if (document.hidden) { game?.release(); halt(); }
+  if (mode === 'game' && meadow && !halted) sound.ctx[document.hidden ? 'suspend' : 'resume'](); });
 
 // ---- who he is ---------------------------------------------------------------------
 const chooser = createChooser(stage, { open: () => mode === 'portrait' && !onDark && !$('menu').hidden, fade: (fn) => through(fn, 0.22), start: { x: at[0], z: at[1] } }); ui.add('choosing');
@@ -180,6 +192,7 @@ function frame(ms) {
   veil += Math.sign(veilTo - veil) * Math.min(Math.abs(veilTo - veil), dt / fade);
   if (onDark && veil <= 0) { const f = onDark; onDark = null; f(); veilTo = 1; ui.remove('busy'); last = performance.now(); }
   stage.post.veil = veil * veil * (3 - 2 * veil);
+  if (halted) { if (veil < 1 || stage.empty) { game.draw(); tally.update(game, camera, 0); } return; }       // the last picture stays up, which costs a phone nothing
   stage.adapt(ms);
   if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); tally.update(game, camera, dt); return; }
   if (mode === 'portrait') {

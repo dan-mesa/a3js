@@ -67,7 +67,7 @@ export function createTally() {
       if (!on) return; const T = play.tally, board = on.board;
       if (!card.hidden) { if (!asking) { rested = true; off = 0; } else if (rested && (off += dt) > 0.5) card.hidden = true; }       // it goes if he sets off again
       for (const e of events) {
-        if (e.type === 'done') cardAt = 2.6; else if (e.type === 'shut') pop('The round is still on. Press \u2715 to leave it.', { x: him.x, y: height(him.x, him.z) + 1.3, z: him.z }, camera, 'slow');
+        if (e.type === 'done') cardAt = 2.6; else if (e.type === 'shut') pop('The round is still on. Pause to leave it.', { x: him.x, y: height(him.x, him.z) + 1.3, z: him.z }, camera, 'slow');
         const say = board.says(e); if (say) { pop(say.text, { ...e, y: e.y + (say.up ?? 0) }, camera, say.bad ? 'bad' : say.big ? 'big' : ''); if (say.big || e.type === 'clear') bump = 1; }
       }
       if (cardAt > 0 && (cardAt -= dt) <= 0) showCard(play);

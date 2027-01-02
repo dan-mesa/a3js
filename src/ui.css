@@ -143,6 +143,23 @@ svg { fill: currentColor; display: block; }
 .choose .cta:hover { background: #33560f; }
 .choose .plain:hover { background: rgb(32 48 15 / 0.08); }
 .card :focus-visible { outline-color: #3c6413; }
+/* The pause screen: a dialog over everything, in the same clothes as the card at the end of a round. */
+.pause { margin: 0; border: 0; touch-action: pan-y; }
+.pause:not([open]) { display: none !important; }
+.pause::backdrop { background: rgb(22 26 14 / 0.42); }
+.pause h2 { margin-top: 0; }
+.reminder { font-size: 14.5px; }
+.reminder p { line-height: 1.5; text-wrap: pretty; }
+.reminder kbd { display: inline-block; padding: 2px 6px; margin-right: 2px; border-radius: 5px; font: inherit; font-size: 13px; line-height: 1.1; background: rgb(32 48 15 / 0.1); }
+.options { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }
+.options button { height: 48px; border-radius: 24px; justify-content: center; font-size: 16px; font-weight: 600; box-shadow: none; }
+.options .cta { color: #fffdf4; background: #3c6413; margin-bottom: 2px; }
+.options .cta:hover { background: #33560f; }
+.options .plain { background: rgb(32 48 15 / 0.07); }
+.options .plain:hover { background: rgb(32 48 15 / 0.13); }
+/* What would show through behind it, or say the same thing twice. */
+.halted :is(#card, #hint, #brief, .mark, .stick, .leap) { visibility: hidden; }
+.halted :is(.pops b, .place, #brief, .bump) { animation-play-state: paused; }
 .rosette { width: 74px; height: 97px; margin: 0 auto; }
 .gold { --frill: #e2a51f; --disc: #fff3cf; --ink: #8a5c05; } .silver { --frill: #9aa7b1; --disc: #f4f7f9; --ink: #55636e; } .bronze { --frill: #b9713a; --disc: #fbe9d8; --ink: #7c4317; }
 .rosette :is(.frill, .tails) { fill: var(--frill); } .rosette .tails { filter: brightness(0.84); } .rosette .disc { fill: var(--disc); } .rosette .line { fill: none; stroke: var(--ink); stroke-width: 1; opacity: 0.5; } .rosette .paw { fill: var(--ink); }
@@ -169,5 +186,5 @@ svg { fill: currentColor; display: block; }
 /* Six games to find: on a phone each takes one line. */
 @media (max-width: 520px), (max-height: 480px) { .tally .find { gap: 5px; } .find > span { gap: 7px; } .find svg { width: 19px; height: 19px; } .find b, .find > span > span > span { display: inline; margin: 0 6px 0 0; } .find b { font-size: 13.5px; } .find span span span { font-size: 12.5px; } }
 @media (max-width: 520px) { .plays { flex-direction: column; } .arrow { width: 48px; height: 48px; margin-top: -24px; left: calc(12px + env(safe-area-inset-left)); } .arrow.next { right: calc(12px + env(safe-area-inset-right)); } .bar time { display: none; } .map { width: 92px; height: 92px; } .tally { gap: 11px; } .finding .map { width: 66px; height: 66px; } .place { top: 21%; } .tally output { font-size: 27px; } .gaming.touch #brief { top: calc(158px + env(safe-area-inset-top)); } }
-@media (max-height: 480px) { .who h1 { font-size: 28px; } .who p { margin-top: 2px; font-size: 14px; } .plays { margin-top: 6px; } .map { width: 92px; height: 92px; } .finding .map { width: 66px; height: 66px; } .place { top: 24%; } .card:not([hidden]) { width: min(600px, calc(100vw - 32px)); display: flex; align-items: center; gap: 26px; padding: 16px 24px; } .card > :last-child { flex: 1; } .card h2 { font-size: 21px; white-space: nowrap; } .card dl { margin: 0; gap: 5px 12px; } .choose { margin-top: 11px; }
+@media (max-height: 480px) { .who h1 { font-size: 28px; } .who p { margin-top: 2px; font-size: 14px; } .plays { margin-top: 6px; } .map { width: 92px; height: 92px; } .finding .map { width: 66px; height: 66px; } .place { top: 24%; } .card:not([hidden]) { width: min(600px, calc(100vw - 32px)); display: flex; align-items: center; gap: 26px; padding: 16px 24px; } .card > :last-child { flex: 1; } .card h2 { font-size: 21px; white-space: nowrap; } .card dl { margin: 0; gap: 5px 12px; } .choose { margin-top: 11px; } .options { margin-top: 0; } .pause > :last-child { flex: 0 0 210px; } .pause > :first-child { flex: 1; }
   .playing.touch :is(#hint, #brief) { top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: min(420px, calc(100vw - 350px)); } }

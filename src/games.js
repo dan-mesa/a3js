@@ -28,7 +28,7 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 export const GAMES = {
   herd: {
-    Rules: Herd, scenery: createFlock, name: 'The Sheepfold', lead: 'Sheep to herd', stop: 'Stop herding', again: 'Herd again', keep: 'dog-in-a-field.herding', rosettes: HERD_ROSETTES, wide: 1,
+    Rules: Herd, scenery: createFlock, name: 'The Sheepfold', lead: 'Sheep to herd', again: 'Herd again', keep: 'dog-in-a-field.herding', rosettes: HERD_ROSETTES, wide: 1,
     icon: '<path d="M8.6 5.6a3.3 3.3 0 0 1 5.2-.5 3.2 3.2 0 0 1 4.9 2 3.2 3.2 0 0 1 1.5 5.4 3 3 0 0 1-2.4 3.9v3a.9.9 0 0 1-1.8 0v-2.6a3.4 3.4 0 0 1-3.8.3v2.3a.9.9 0 0 1-1.8 0v-3a3 3 0 0 1-2.5-2.9c-2.3.6-4.9.1-5.3-1.7-.3-1.3.7-2 1.9-2.3C5 6.9 6.5 5.4 8.6 5.6z" />',
     brief: 'Ten sheep have strayed. Get behind them and drive them to the flags. <span class="if-keys">With a sheep between him and home, he barks and it runs.</span> Bring them in together for more points.',
     call: () => ({ type: Math.random() < 0.3 ? 'maa' : 'baa', rate: 0.9 + Math.random() * 0.2 }),       // what can be heard from the other end of the log
@@ -48,7 +48,7 @@ export const GAMES = {
     },
   },
   ring: {
-    Rules: Ring, scenery: createCourse, name: 'The Show Ring', lead: 'Show ring', stop: 'Leave the ring', again: 'Run again', keep: 'dog-in-a-field.ring', rosettes: RING_ROSETTES, wide: 0.9,
+    Rules: Ring, scenery: createCourse, name: 'The Show Ring', lead: 'Show ring', again: 'Run again', keep: 'dog-in-a-field.ring', rosettes: RING_ROSETTES, wide: 0.9,
     icon: '<path d="M4 3.6a1 1 0 0 1 2 0v2.2h12V3.6a1 1 0 0 1 2 0V20a1 1 0 0 1-2 0v-2.4H6V20a1 1 0 0 1-2 0zM6 8v3h12V8zm0 5.2v2.3h12v-2.3z" />',
     prompt: true,
     brief: `Follow the gold arrow. Jump so that he is highest over the bar, and follow the gold line between the poles. Clean runs multiply your points. A knocked bar costs ${FAULT} seconds.`,
@@ -69,7 +69,7 @@ export const GAMES = {
       parts: ({ tally: T }) => [['Done cleanly', T.parts.clear], [`In a row${T.best > 1 ? `, up to ×${T.best}` : ''}`, T.parts.row], ['Perfect jumps', T.parts.neat], ['Time to spare', T.parts.time]],
     },
   },  kite: {
-    Rules: Chase, scenery: createKite, name: 'The Runaway Kite', lead: 'Runaway kite', stop: 'Stop the chase', again: 'Chase again', keep: 'dog-in-a-field.kite', rosettes: KITE_ROSETTES, wide: 0.9, up: 1,
+    Rules: Chase, scenery: createKite, name: 'The Runaway Kite', lead: 'Runaway kite', again: 'Chase again', keep: 'dog-in-a-field.kite', rosettes: KITE_ROSETTES, wide: 0.9, up: 1,
     icon: '<path d="M14 2l6 7-9.5 8L6.5 6zM9.6 17.6c-1.5.4-1.6 1.6-3 1.8-1.1.2-1.7-.5-2.8-.2a.9.9 0 0 0 .5 1.7c.8-.2 1.5.5 2.7.3 2-.3 2-1.7 3.2-2z" />',
     prompt: true,
     brief: 'Chase the kite, round the woods and tall grass. When its tail dips, get under it and leap as the ring turns gold. Five bows bring it down.',
@@ -89,7 +89,7 @@ export const GAMES = {
     },
   },
   throw: {
-    Rules: Throw, scenery: createThrow, name: 'The Long Throw', lead: 'Flying discs', stop: 'Leave the field', again: 'Throw again', keep: 'dog-in-a-field.throw', rosettes: THROW_ROSETTES, wide: 1, up: 1,
+    Rules: Throw, scenery: createThrow, name: 'The Long Throw', lead: 'Flying discs', again: 'Throw again', keep: 'dog-in-a-field.throw', rosettes: THROW_ROSETTES, wide: 1, up: 1,
     icon: '<path fill-rule="evenodd" d="M12.9 5.2c5-1.5 9.3-.9 9.800 1.200.6 2.300-3.300 5.200-8.300 6.600s-9.300.8-9.900-1.400c-.5-2.200 3.400-5 8.400-6.400zm.5 1.900c-3 .8-5.200 2.200-4.900 3.200.2 1 2.800 1.100 5.700.300s5.100-2.200 4.900-3.200c-.3-1-2.800-1.100-5.700-.3zM4.700 14.300c2 1.500 6.100 1.700 10.300.500 3.500-.9 6.400-2.600 7.700-4.400.1 2.300-3.500 5-8.200 6.300-5 1.300-9.300.6-9.800-1.500zM2.600 18.700l5.400 1.500a.8.8 0 0 1-.4 1.600l-5.400-1.500a.8.8 0 0 1 .4-1.600z" />',
     prompt: true,
     brief: 'Stand in the ring to have a disc thrown. Follow the arrow, but watch the wind: it bends every flight. Leap as the circle turns gold.',
@@ -112,7 +112,7 @@ export const GAMES = {
     },
   },
   bramble: {
-    Rules: Search, scenery: createWool, name: 'Lost Bramble', lead: 'Lost Bramble', stop: 'Stop looking', again: 'Look again', keep: 'dog-in-a-field.bramble', rosettes: BRAMBLE_ROSETTES, wide: 0.8,
+    Rules: Search, scenery: createWool, name: 'Lost Bramble', lead: 'Lost Bramble', again: 'Look again', keep: 'dog-in-a-field.bramble', rosettes: BRAMBLE_ROSETTES, wide: 0.8,
     icon: '<path d="M12 7.400c2.700 0 4 1.700 4 4.300 0 3.500-1.800 8.100-4 8.100s-4-4.600-4-8.100c0-2.600 1.300-4.300 4-4.300z" /><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" d="M8.300 6.600C5.400 4.200 2.100 6.300 2.200 9.700c.1 2.900 2.800 4.200 4.300 2.800 1.100-1 .6-2.700-.7-2.700M15.700 6.600c2.900-2.400 6.200-.3 6.100 3.100-.1 2.900-2.800 4.200-4.300 2.800-1.100-1-.6-2.700.7-2.700" />',
     prompt: true,
     brief: 'Bramble is lost in the tall grass. Follow the blue wisps of his scent into the wind. If he loses it, try left or right, across the wind, or jump to catch it from farther off.',
@@ -135,7 +135,7 @@ export const GAMES = {
     },
   },
   picnic: {
-    Rules: Picnic, scenery: createGeese, name: 'The Picnic', lead: 'Picnic', stop: 'Leave the picnic', again: 'Steal it again', keep: 'dog-in-a-field.picnic', rosettes: PICNIC_ROSETTES, wide: 1,
+    Rules: Picnic, scenery: createGeese, name: 'The Picnic', lead: 'Picnic', again: 'Steal it again', keep: 'dog-in-a-field.picnic', rosettes: PICNIC_ROSETTES, wide: 1,
     icon: '<path fill="none" stroke="currentColor" stroke-width="5.4" stroke-linecap="round" d="M3.9 7.200c.3 2.200 1 3.800 2.200 5.100M10.200 15.700c1.300.4 2.500.4 3.800 0M17.900 12.300c1.200-1.300 1.900-2.900 2.200-5.100" /><path fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" d="M3.800 5V2.600M6.600 13l3 2.400M17.400 13l-3 2.400M20.200 5V2.600" />',
     prompt: true,
     brief: 'Steal the picnic and eat it in the tall grass, where geese cannot see. Jump to look over it. Keep out of their light, and freeze if one stares. <span class="if-keys"><kbd>Shift</kbd> runs, but they will hear.</span><span class="if-touch">Push the stick to its rim to run, but they will hear.</span>',

@@ -79,12 +79,15 @@ const performance = a.record(a.t, { toy });   // performance.show(seconds, pose)
 
 ## The game
 
-W A S D or the arrow keys move him, space jumps, dragging the mouse looks around, `m` mutes, escape leaves. Holding forward takes him from a walk to a trot to a run.
+W A S D or the arrow keys move him, space jumps, dragging the mouse looks around, `m` mutes, escape or `p` pauses. Holding forward takes him from a walk to a trot to a run.
 In the meadow, holding shift as well makes him sprint. Inside a game shift does only what that game says, which so far is to run in the picnic.
 On a touch screen a stick appears under the first finger down: push up to go, sideways to turn, down to back up. A quick tap or the button jumps, and a second finger
 looks around him. Held sideways, the left half steers and the right half looks. `?game` opens it directly.
 
 To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and open the Network address it prints.
+
+Pausing stops the clock, the dog and the sound, and nothing is lost until the player picks **Start again** or **Back to the meadow**. It also happens by itself when the page is hidden, or when another window comes in front during a round.
+The pause screen repeats what to do: the `#hint` text in the meadow, and a game's `brief` from `src/games.js` in a round. `halt` and `resume` in `src/main.js` do it.
 
 - `src/runner.js` is the dog under live control: `PACE` sets his speeds, `TROT_AFTER` and `RUN_AFTER` how long forward is held before he changes gait,
   `RUN_LAND` the order his feet land in at a gallop, and `LEAP` the shape of a jump. It shares his bones, leg solver and springs with the film.
@@ -107,7 +110,7 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
 ### The hollow logs
 
 Each hollow log leads to another game. He trots in, goes on by himself into the dark, and comes out of another log somewhere else: the sheepfold, the show ring, the runaway kite, the long throw, Lost Bramble or the picnic. Running back through it returns him to
-the end he went in by, as does escape or the cross. In the middle of a round only those two do: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite`, `?throw`, `?bramble` and `?picnic` skip the walk.
+the end he went in by, as does leaving from the pause screen. In the middle of a round only that does: the log is then just a log, so nothing is lost by running through it. No button or key starts a game. `?herd`, `?ring`, `?kite`, `?throw`, `?bramble` and `?picnic` skip the walk.
 
 He sets out from the middle of a circle of logs, one for each game, 50 metres away and evenly spaced. The circle is full of tall grass, and a mown path snakes through it to each.
 Past 300 metres from there, logs lie all over the meadow, one to every 300 metres or so, so however far he has run there is one near, and neighbours lead to different games. Three things lead to them: the compass in the corner shows each game's picture where its nearest log lies
