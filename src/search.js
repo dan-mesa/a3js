@@ -2,7 +2,7 @@
 // that band and follow it up the wind. On the way are tufts of blue wool, each of which leads to the next, and Bramble lies at the end. He comes to it through a hollow log (hollow.js).
 // This is how the scent lies, the rules and the points. wool.js draws it and tally.js keeps score on the screen. Nothing here draws, so tools/search-check.mjs can run it too.
 import * as THREE from 'three';
-import { onFace, whenDog } from './anatomy.js';
+import { DOG, onFace, whenDog } from './anatomy.js';
 import { BONE } from './skeleton.js';
 import { height, woods, GROWN, NEST } from './terrain.js';
 import { DT } from './runner.js';
@@ -25,7 +25,7 @@ export const FAR = 52;                                               // metres i
 // How far to one side the middle of the band is, `d` metres down the wind, at time t. The same as winding() in wool.js.
 export const winding = (d, t, luck) => min(1, d / 12) * (1.7 * sin(d * 0.19 - t * 0.35 + luck) + 1.1 * sin(d * 0.083 - t * 0.17 + luck * 2.3));
 export const width = (d) => 0.9 + 0.095 * max(0, d);                  // half as wide as it is there
-const LEAST = 0.045;                                                 // the faintest he can smell
+const least = () => 0.045 / DOG.skill.nose;                           // the faintest he can smell
 
 // ---- the rules ------------------------------------------------------------------------
 const TUFT = 200, RAM = 400, ROW = 200;                              // points for a tuft and for Bramble, and extra for each one before it that he kept the scent of
@@ -51,8 +51,8 @@ export class Search {
   get face() { return this.since > 0 ? 2.5 : 0; }                   // round to see what he has got
   block(x, z, r) { const out = this.trees(x, z, r), w = this.on ? walls(WAY, x, z, r) : null; return w && (!out || w.gap > out.gap) ? w : out; }
   pace() { return !this.on ? Infinity : this.since >= 0 && this.since < LIFT ? 0 : this.done ? 2.6 : lerp(SEEK, CLOSE, smoothstep(this.scent, 0, 0.85)); }
-  // How far off he makes out the scent on the wind. His nose is over the grass when he leaps, and it carries farther there. If he has been without it for long, a little more each second.
-  get reach() { return 7 + 11 * smoothstep(this.high, 0, 1) + clamp((this.without - 8) * 0.8, 0, 13); }
+  // How far off he makes out the scent on the wind. His nose is over the grass when he leaps, and it carries farther there. If he has been without it for long, a little more each second. Some dogs have a better nose than others.
+  get reach() { return (7 + 11 * smoothstep(this.high, 0, 1)) * DOG.skill.nose + clamp((this.without - 8) * 0.8, 0, 13); }
 
   #hideNext() {
     const n = this.tally.found, L = LEGS[n], pick = ([a, b]) => lerp(a, b, Math.random()); let best = null;
@@ -73,7 +73,7 @@ export class Search {
   // What to say about it: how warm he is, and if he has lost it, what to do.
   get word() {
     if (this.since >= 0) return null; const s = this.keen, h = this.him; if (!h || !this.running) return null;
-    if (s > 0.72) return 'Right here!'; if (s > 0.52) return 'Strong scent'; if (s > LEAST) return s > 0.36 ? 'Warmer' : 'Faint scent';
+    if (s > 0.72) return 'Right here!'; if (s > 0.52) return 'Strong scent'; if (s > least()) return s > 0.36 ? 'Warmer' : 'Faint scent';
     if (hypot(h.x - GROWN.x, h.z - GROWN.z) > GROWN.r + 12) return 'Nothing out here. Back to the tall grass';
     if (this.caught && this.without < 1.2) return 'Faint scent';                 // it comes and goes at the edges
     const { down } = this.drift(h.x, h.z); if (this.without > 6 && down < -3) return 'Gone past it. Turn back'; if (this.without > 9 && this.worse) return 'Wrong way. Try the other side'; const over = abs(-sin(h.heading) * WIND.z + cos(h.heading) * WIND.x) > 0.7; return `${this.caught ? 'Lost it' : 'No scent'}. ${over ? 'Keep going across the wind' : 'Try left or right'}`;
@@ -84,9 +84,9 @@ export class Search {
     if (!this.on) return; this.him = him; this.time += DT; const T = this.tally, o = this.thing, t = this.time, mouth = him.pose.point(BONE.head, MOUTH, held);
     if (this.since >= 0) return this.#carry(him);
     if (!this.going && this.running && hypot(him.x - WAY.x, him.z - WAY.z) > LOG.half + 2.2) this.going = true; if (this.going) T.time += DT;
-    const s = this.scent = this.smell(mouth.x, mouth.z); this.keen += ((s > LEAST ? s : 0) - this.keen) * (1 - exp(-DT * 5)); this.high = him.air ? 1.35 : max(0, this.high - DT / 2);
+    const s = this.scent = this.smell(mouth.x, mouth.z); this.keen += ((s > least() ? s : 0) - this.keen) * (1 - exp(-DT * 5)); this.high = him.air ? 1.35 : max(0, this.high - DT / 2);
     // He breathes it in quicker as it gets stronger.
-    const has = s > LEAST; him.keen = smoothstep(s, LEAST, 0.8); this.nose = toward(this.nose, has ? lerp(0.42, 0.66, s) : 0.30, DT * 1.4); him.nose = this.nose * (him.air ? 0 : 1);
+    const has = s > least(); him.keen = smoothstep(s, least(), 0.8); this.nose = toward(this.nose, has ? lerp(0.42, 0.66, s) : 0.30, DT * 1.4); him.nose = this.nose * (him.air ? 0 : 1);
     if (this.going && (this.next -= DT) < 0 && !him.air) { this.next = has ? lerp(0.52, 0.17, smoothstep(s, 0, 0.9)) : 1.3; him.sniff(has ? lerp(0.55, 1.1, s) : 0.35); }
     // Which way he has been heading, when he has nothing to go by: nearer to the band of scent, or farther from it.
     const { side } = this.drift(him.x, him.z); this.apart ??= abs(side); this.apart += (abs(side) - this.apart) * (1 - exp(-DT / 2.5)); this.worse = abs(side) > this.apart + 1.2;
