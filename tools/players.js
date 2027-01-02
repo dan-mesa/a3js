@@ -5,6 +5,7 @@ import { deep, LAWN, VIEW } from '../src/terrain.js';
 import { FOLD } from '../src/herd.js';
 import { within, OPEN } from '../src/hollow.js';
 import { warrens } from '../src/warren.js';
+import { buried } from '../src/bury.js';
 import { WIND, FAR, winding } from '../src/search.js';
 import { RAYS, CREEP } from '../src/picnic.js';
 
@@ -89,11 +90,13 @@ export function picnic(picnic, slow = 0.25, rush) {
   function want0(him, to) { return atan2(to.x - him.x, to.z - him.z); }
 }
 
-// Wanders about inside the circle of logs for a while, hopping now and then, and then goes from warren to warren and sprints after rabbits. `game` is the whole game (game.js). Anything new to be found out there should be looked for here.
+// Wanders about inside the circle of logs for a while, hopping now and then, then digs up something buried, and then goes from warren to warren and sprints after rabbits. `game` is the whole game (game.js). Anything new to be found out there should be looked for here.
 export function meadow(game) {
-  let to = null, hop = 3, time = 0, prey = null, tired = 0; const near = (x, z, him) => hypot(x - him.x, z - him.z);
+  let to = null, hop = 3, time = 0, prey = null, tired = 0, dug = false; const near = (x, z, him) => hypot(x - him.x, z - him.z);
   return (him) => {
     time += DT; hop -= DT; tired -= DT;
+    if (game.bury.busy) { dug = true; to = null; return {}; }
+    if (!dug && time > 20) { const s = game.bury.on ?? buried(him.x, him.z, 150).reduce((a, b) => (!a || near(b.x, b.z, him) < near(a.x, a.z, him) ? b : a), null); if (s) { const err = wrap(atan2(s.x - him.x, s.z - him.z) - him.heading); return { forward: abs(err) > 1.2 && near(s.x, s.z, him) < 6 ? 0.4 : 1, turn: abs(err) < 0.05 ? 0 : clamp(err * 2.5, -1, 1) }; } }
     if (prey && (prey.state === 'down' || near(prey.x, prey.z, him) > 50)) { prey = to = null; tired = 2; }
     if (!to || near(to.x, to.z, him) < 4) { const a = rand() * PI * 2, r = 12 + rand() * 26, all = time > 35 ? warrens(him.x, him.z, 150) : []; to = all.length ? all[Math.floor(rand() * all.length)] : { x: OPEN.x + sin(a) * r, z: OPEN.z + cos(a) * r }; }
     if (!prey && time > 35 && tired < 0) { const up = game.warren.rabbits.filter((r) => r.state !== 'down' && near(r.x, r.z, him) < 45); prey = up.length ? up.reduce((a, b) => (near(a.x, a.z, him) < near(b.x, b.z, him) ? a : b)) : null; }
