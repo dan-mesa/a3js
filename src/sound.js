@@ -32,10 +32,12 @@ export async function renderSound({ perf, duration }, hear) {
 
 // Plays the rendered track in step with the film's own clock.
 export class Player {
-  constructor() { this.muted = false; }
+  constructor() { this.muted = false; this.level = 1; }
   // Must be called from a click or key press, or the browser keeps it silent.
-  wake() { this.ctx ??= new AudioContext(); if (!this.gain) { this.gain = this.ctx.createGain(); this.gain.gain.value = this.muted ? 0 : 1; this.gain.connect(this.ctx.destination); } return this.ctx.resume(); }
-  mute(on) { this.muted = on; if (this.gain) this.gain.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.03); }
+  wake() { this.ctx ??= new AudioContext(); if (!this.gain) { this.gain = this.ctx.createGain(); this.gain.gain.value = this.muted ? 0 : this.level ** 2; this.gain.connect(this.ctx.destination); } return this.ctx.resume(); }
+  mute(on) { this.muted = on; this.loud(this.level); }
+  // How loud everything is, 0 to 1. The ear hears halves as steps, so the dial is squared.
+  loud(level) { this.level = level; if (this.gain) this.gain.gain.setTargetAtTime(this.muted ? 0 : level * level, this.ctx.currentTime, 0.03); }
   stop() { if (!this.src) return; const { src, fade } = this; fade.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012); src.stop(this.ctx.currentTime + 0.08); this.src = null; }
   // Call every frame while playing; it restarts itself if the picture has jumped or drifted.
   follow(t) {
