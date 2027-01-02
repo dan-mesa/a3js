@@ -2,7 +2,7 @@
 // The paws are the fixed points: the legs are solved to reach them, so a planted paw cannot slide.
 import * as THREE from 'three';
 import { BONE, LEGS, LEG_NAMES, TAIL_JOINTS } from './skeleton.js';
-import { NECK_BASE, HEAD_PIVOT } from './anatomy.js';
+import { DOG, SIZE, NECK_BASE, HEAD_PIVOT, whenDog } from './anatomy.js';
 import { restPivot } from './rig.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
@@ -42,14 +42,15 @@ export const POSTURES = {
 };
 
 // ---- bones of each leg, measured from the sculpted stance ---------------
-const legs = LEG_NAMES.map((name) => {
+export const REST_SOLE = [];                                               // where each paw stands as sculpted
+let legs, neck1, neckMid, neck2, TORSO;
+const measure = () => LEG_NAMES.map((name) => {
   const L = LEGS[name], j = L.j.map((p) => V(...p)), len = j.slice(1).map((p, i) => p.distanceTo(j[i]));
   const fet = L.front ? 4 : 3, bones = (L.front ? ['scapula', 'humerus', 'forearm', 'pastern', 'paw'] : ['thigh', 'shank', 'hock', 'paw']).map((b) => BONE[`${name}.${b}`]);
   const sole = V(j[fet].x, 0, j[fet].z + 0.022);                         // the point of the paw that is planted
   const frames = j.slice(1).map((p, i) => frame(p.clone().sub(j[i]).normalize(), X, new THREE.Matrix4()).transpose());
   return { name, ...L, j, len, bones, sole, toFet: j[fet].clone().sub(sole), toe: V(0, 0, 0.026), frames };
 });
-export const REST_SOLE = legs.map((l) => l.sole);
 function frame(dir, side, out) { const s = side.clone().addScaledVector(dir, -side.dot(dir)).normalize(); return out.makeBasis(dir, s, V().crossVectors(dir, s)); }
 const m4 = new THREE.Matrix4();
 const aimBone = (leg, i, from, to, side, out) => out.setFromRotationMatrix(frame(V().subVectors(to, from).normalize(), side, m4).multiply(leg.frames[i]));
@@ -63,12 +64,17 @@ function bend(a, c, l1, l2, pole) {
 }
 export const pawState = () => ({ pos: V(), yaw: 0, pitch: 0, curl: 0 });
 
-const neck1 = V(...NECK_BASE), neckMid = restPivot[BONE.neckB], neck2 = V(...HEAD_PIVOT);
-const TORSO = restPivot[BONE.chest].distanceTo(restPivot[BONE.pelvis]);
+whenDog(() => {
+  legs = measure(); legs.forEach((l, i) => { REST_SOLE[i] = l.sole; });
+  neck1 = V(...NECK_BASE); neckMid = restPivot[BONE.neckB]; neck2 = V(...HEAD_PIVOT); TORSO = restPivot[BONE.chest].distanceTo(restPivot[BONE.pelvis]);
+});
 
 // c: posture controls. root: { x, y, z, heading }. paws: world positions, in LEG_NAMES order. Writes into `pose`.
+// Postures fit every dog, because they are worked out at the size all dogs are sculpted to: where he stands and where his paws are is
+// brought down to that size first, and his bones are taken back up to his own at the end.
 export function solveBody(c, root, paws, pose) {
-  const R = turn(0, root.heading, 0), O = V(root.x, root.y, root.z), world = (x, y, z) => V(x, y, z).applyQuaternion(R).add(O);
+  const on = (b, p) => V().copy(p).sub(restPivot[b]).applyQuaternion(pose.rot[b]).add(pose.pos[b]);              // pose.point, at that size
+  const R = turn(0, root.heading, 0), O = V(root.x, root.y, root.z).divideScalar(SIZE), world = (x, y, z) => V(x, y, z).applyQuaternion(R).add(O);
   const set = (b, p, q) => { pose.pos[b].copy(p); pose.rot[b].copy(q); };
   // Spine: hips hang a torso's length behind the chest, and the back curves between them.
   // He never rears up: past about 50 degrees the chest waits for the hips.
@@ -84,15 +90,15 @@ export function solveBody(c, root, paws, pose) {
     q.premultiply(Q().setFromUnitVectors(Z.clone().applyQuaternion(q), tan)); set(BONE[name], p, q);
   }
   // Neck and head. Their angles are held against the horizon, not the chest, so his gaze stays steady while he moves.
-  const nb = pose.point(BONE.chest, neck1), qn = turn(c.np, c.nw, c.hdr * 0.25).premultiply(R), qh = turn(c.hdp, c.hdw, c.hdr).premultiply(R);
+  const nb = on(BONE.chest, neck1), qn = turn(c.np, c.nw, c.hdr * 0.25).premultiply(R), qh = turn(c.hdp, c.hdw, c.hdr).premultiply(R);
   const qa = qc.clone().slerp(qn, 0.72), qb = qn.clone().slerp(qh, 0.30);
   const nm = nb.clone().add(neckMid.clone().sub(neck1).multiplyScalar(c.nl).applyQuaternion(qa)), hp = nm.clone().add(neck2.clone().sub(neckMid).multiplyScalar(c.nl).applyQuaternion(qb));
   set(BONE.neckA, nb, qa); set(BONE.neckB, nm, qb); set(BONE.head, hp, qh);
   // Tail.
-  let q = qp.clone(), p = pose.point(BONE.pelvis, restPivot[BONE.tail0]);
-  const lift = [0.42, 0.28, 0.14, 0.09, 0.07], curl = [0, 0.1, 0.25, 0.32, 0.33], side = [0.30, 0.24, 0.18, 0.15, 0.13];
+  let q = qp.clone(), p = on(BONE.pelvis, restPivot[BONE.tail0]);
+  const lift = [0.42, 0.28, 0.14, 0.09, 0.07], curl = [0, 0.1, 0.25, 0.32, 0.33], side = [0.30, 0.24, 0.18, 0.15, 0.13], down = 1 - THREE.MathUtils.smoothstep(c.hy, 0.16, 0.34);
   for (let i = 0; i < 5; i++) {
-    q = q.clone().multiply(turn(c.tl * lift[i] + c.tc * curl[i], 0, 0)).premultiply(Q().setFromAxisAngle(upv, (pose.tailWave?.[i] ?? 0) + c.ts * side[i]));
+    q = q.clone().multiply(turn((c.tl * lift[i] + c.tc * curl[i]) * DOG.lift + DOG.lie[i] * down, 0, 0)).premultiply(Q().setFromAxisAngle(upv, (pose.tailWave?.[i] ?? 0) + c.ts * side[i]));
     set(BONE.tail0 + i, p, q);
     if (i < 4) p = p.clone().add(restPivot[BONE.tail0 + i + 1].clone().sub(restPivot[BONE.tail0 + i]).applyQuaternion(q));
   }
@@ -100,14 +106,14 @@ export function solveBody(c, root, paws, pose) {
   let strain = 0, short = 0;
   legs.forEach((leg, li) => {
     const paw = paws[li], F = leg.front, body = F ? BONE.chest : BONE.pelvis, qBody = F ? qc : qp, s = leg.side;
-    const top = pose.point(body, leg.j[0]);
+    const top = on(body, leg.j[0]);
     const m0 = F ? c.fm : c.bm, hold = F ? c.fw : c.bw, out = F ? c.fo : c.bo;
     let pitch = paw.pitch, ankle, qPaw, over = 0, joints;
     for (let tries = 0; tries < 7; tries++) {
       qPaw = turn(pitch, paw.yaw + s * (F ? c.fy : c.by), 0);
       // Roll over the toes: the toe stays put while the heel lifts.
       const flat = turn(0, paw.yaw + s * (F ? c.fy : c.by), 0);
-      ankle = paw.pos.clone().add(leg.toe.clone().applyQuaternion(flat)).add(leg.toFet.clone().sub(leg.toe).applyQuaternion(qPaw));
+      ankle = paw.pos.clone().divideScalar(SIZE).add(leg.toe.clone().applyQuaternion(flat)).add(leg.toFet.clone().sub(leg.toe).applyQuaternion(qPaw));
       const fwd = Z.clone().applyQuaternion(flat), upW = Y;
       const lift = (a) => ankle.clone().addScaledVector(upW, Math.cos(a) * leg.len[F ? 3 : 2]).addScaledVector(fwd, Math.sin(a) * leg.len[F ? 3 : 2]);
       const sideways = X.clone().multiplyScalar(s * out).applyQuaternion(qBody);
@@ -141,13 +147,14 @@ export function solveBody(c, root, paws, pose) {
     for (let i = 0; i < n - 1; i++) set(leg.bones[i], joints[i], aimBone(leg, i, joints[i], joints[i + 1], lateral, Q()));
     set(leg.bones[n - 1], ankle, qPaw);
   });
+  if (SIZE !== 1) for (const at of pose.pos) at.multiplyScalar(SIZE);
   pose.strain = strain; pose.short = short;
   return pose;
 }
 // Where each paw stands in a posture, in world space.
 export function pawTarget(c, root, li, out = V()) {
   const leg = legs[li], s = leg.side;
-  return out.set(s * (leg.front ? c.fx : c.bx), 0, (leg.front ? c.fz : c.bz) + s * (leg.front ? c.fs : c.bs)).applyAxisAngle(Y, root.heading).add(V(root.x, root.y, root.z));
+  return out.set(s * (leg.front ? c.fx : c.bx), 0, (leg.front ? c.fz : c.bz + DOG.hind) + s * (leg.front ? c.fs : c.bs)).multiplyScalar(SIZE).applyAxisAngle(Y, root.heading).add(V(root.x, root.y, root.z));
 }
 export const blend = (a, b, t, out = {}) => { for (const k of CONTROLS) out[k] = a[k] + (b[k] - a[k]) * t; return out; };
 export { TAIL_JOINTS };

@@ -1,7 +1,7 @@
-// His real markings, read off the photos. The head map is unwrapped around the long axis of the head
+// Arlo's real markings, read off the photos. The head map is unwrapped around the long axis of the head
 // (made by tools/sample-coat.mjs); the body has one map per side (made by tools/sample-body.mjs).
 import { existsSync, readFileSync } from 'node:fs';
-import { mix, ss, clamp } from './math.mjs';
+import { mix, ss, clamp } from '../math.mjs';
 
 export const MAP = { W: 512, H: 384, z0: -0.06, z1: 0.15 };
 const axis = (z) => mix(-0.008, -0.030, ss(0.03, 0.09, z));             // the centreline the map wraps around

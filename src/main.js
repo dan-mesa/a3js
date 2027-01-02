@@ -11,6 +11,8 @@ import { renderSound, Player } from './sound.js';
 import { Meadow } from './meadow.js';
 import { createTally } from './tally.js';
 import { GAMES } from './games.js';
+import { createChooser } from './chooser.js';
+import { height } from './field.js';
 
 const { camera } = stage;
 const ORBIT_SECONDS = 32;
@@ -25,7 +27,8 @@ const look = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 const inspect = params.get('cam')?.split(',').map(Number);
 // ?at=x,z,degrees stands him somewhere else; the camera goes with him.
 const at = (params.get('at') ?? '0,0,0').split(',').map(Number);
-function placeCamera(angle) {
+// `slide` is how far it has moved along to the right, and `size` how large a dog it is to fit in: a larger one is given more room, but not so much that he looks no larger.
+function placeCamera(angle, x0 = at[0], z0 = at[1], slide = 0, size = stage.size()) {
   if (inspect) {
     const [d, h, x, y, z, fov = FOV] = inspect;
     camera.position.set(x + Math.sin(angle) * d, h, z + Math.cos(angle) * d); look.set(x, y, z); stage.setLens(fov);
@@ -34,15 +37,16 @@ function placeCamera(angle) {
     const sunAz = Math.atan2(SUN_DIR.x, SUN_DIR.z), toSun = Math.cos(angle - sunAz - Math.PI);
     const s = THREE.MathUtils.smoothstep(toSun, 0.2, 1);
     const portrait = Math.max(1, 1.25 / camera.aspect);
-    const r = (2.36 + 0.16 * Math.cos(angle * 2)) * portrait, y = THREE.MathUtils.lerp(0.74, 0.36, s);
-    camera.position.set(Math.sin(angle) * r, y, Math.cos(angle) * r); look.set(0, THREE.MathUtils.lerp(0.47, 0.56, s), 0.0);
+    const r = (2.36 + 0.16 * Math.cos(angle * 2)) * portrait * (1 + (size - 1) * 0.6), y = THREE.MathUtils.lerp(0.74, 0.36, s) * size;
+    camera.position.set(Math.sin(angle) * r, y, Math.cos(angle) * r); look.set(0, THREE.MathUtils.lerp(0.47, 0.56, s) * size, 0.0);
     stage.setLens(FOV);
   }
-  camera.position.x += at[0]; camera.position.z += at[1]; look.x += at[0]; look.z += at[1];
+  const x = x0 + Math.cos(angle) * slide, z = z0 - Math.sin(angle) * slide, y = height(x0, z0);
+  for (const v of [camera.position, look]) { v.x += x; v.y += y; v.z += z; }
   camera.lookAt(look); camera.updateMatrixWorld();
 }
-function draw(t, angle, snap) {
-  placeCamera(angle); stage.standAt(at[0], at[1], rad(at[2]));
+function draw(t, angle, snap, { x, z } = { x: at[0], z: at[1] }, slide, size) {
+  placeCamera(angle, x, z, slide, size); stage.standAt(x, z, rad(at[2]));
   animatePortrait(t, stage.eyeInDogFrame(), snap);
   if (params.has('head')) RIG.uHeadRot.value.set(...params.get('head').split(',').map((d) => rad(+d))), RIG.uGaze.value.set(0, 0); // ?head=yaw,pitch,roll
   stage.render(t);
@@ -68,16 +72,16 @@ function showMoment(perf, t, { angle = Math.PI / 2, dist = 1.9, h = 0.45, y = 0.
   stage.render(t); return t.toFixed(2);
 }
 // ---- film --------------------------------------------------------------------
-// The film is built the first time it is played. `clock` is its only notion of time: playing moves it, scrubbing sets it.
+// Each dog's film is built the first time it is played. `clock` is its only notion of time: playing moves it, scrubbing sets it.
 const $ = (id) => document.getElementById(id), ui = document.body.classList;
 const sound = new Player();
-let film, mode = 'portrait', clock = 0, playing = false, last = 0, veil = 1, veilTo = 1, fade = 0.45, onDark = null, idleAt = 0;
+let film, mode = 'portrait'; const films = {};
+let clock = 0, playing = false, last = 0, veil = 1, veilTo = 1, fade = 0.45, onDark = null, idleAt = 0;
 const getFilm = () => {
-  if (film) return film;
-  film = createFilm(stage);
+  const id = stage.who(), made = films[id] ??= { film: createFilm(stage), track: null }; film = made.film; sound.buffer = made.track;
   $('shots').innerHTML = film.shots.slice(1).map((s) => `<i style="left:${(s.start / film.duration) * 100}%"></i>`).join('');
   $('track').setAttribute('aria-valuemax', film.duration.toFixed(1));
-  renderSound(film, film.hear).then((b) => { sound.buffer = b; }, (e) => console.warn('The film will be silent:', e));
+  made.writing ??= renderSound(film, film.hear).then((b) => { made.track = b; if (films[stage.who()] === made) sound.buffer = b; }, (e) => console.warn('The film will be silent:', e));
   return film;
 };
 const setPlaying = (on) => { playing = on; ui.toggle('paused', !on); $('toggle').setAttribute('aria-label', on ? 'Pause' : 'Play'); if (!on) sound.stop(); wakeBar(); };
@@ -89,11 +93,13 @@ function mute(on) { sound.mute(on); ui.toggle('muted', on); for (const id of ['m
 // Fades to black, does something, and fades up again. Returns false if it is already on its way to something else.
 function through(fn, seconds = 0.45) { if (onDark) return false; veilTo = 0; fade = seconds; ui.add('busy'); return !!(onDark = fn); }
 function openFilm(at = 0, play = true) {
-  getFilm(); mode = 'film'; clock = at; setPlaying(play); $('menu').hidden = true; $('bar').hidden = false;
+  chooser.settle(); getFilm(); mode = 'film'; ui.remove('choosing'); clock = at; setPlaying(play); $('menu').hidden = true; $('bar').hidden = false;
 }
-function openPortrait() { setPlaying(false); film?.leave(); mode = 'portrait'; $('bar').hidden = true; $('menu').hidden = false; ui.remove('idle'); }
+function openPortrait() { setPlaying(false); film?.leave(); chooser.home(); mode = 'portrait'; ui.add('choosing'); $('bar').hidden = true; $('menu').hidden = false; ui.remove('idle'); }
 
-$('play').onclick = () => { sound.wake(); through(() => openFilm()); };
+// Whoever is coming along the line has to be here first.
+const begin = (fn) => chooser.ready().then(() => through(fn), (e) => console.warn(e));
+$('play').onclick = () => { sound.wake(); begin(() => openFilm()); };
 $('leave').onclick = () => through(openPortrait);
 
 // ---- game --------------------------------------------------------------------
@@ -101,8 +107,8 @@ let game, meadow, briefly = 0;
 // The browser allows sound only once a key or button has been pressed, so this is called on each until it is heard.
 function listen() { if (meadow && sound.ctx.state === 'running') return; sound.wake(); meadow ??= new Meadow(sound.ctx, sound.gain); if (mode === 'game') meadow.start(); }
 const getGame = () => { if (game) return game; game = createGame(stage); game.onPass = (name) => through(name ? () => startGame(name) : endGame, 0.7); game.onStart = () => { $('hint').classList.add('gone'); clearTimeout(briefly); briefly = setTimeout(() => $('brief').classList.add('gone'), GAMES[gaming]?.prompt ? 4000 : 8500); }; return game; };
-function openGame() { getGame().enter(); mode = 'game'; ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('quit').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); tally.find(); meadow?.start(); }
-function leaveGame() { game.leave(); tally.close(); meadow?.stop(); mode = 'portrait'; ui.remove('playing'); $('hint').hidden = $('quit').hidden = $('hush').hidden = true; $('place').classList.remove('on'); $('menu').hidden = false; }
+function openGame() { chooser.settle(); getGame().enter(); mode = 'game'; ui.remove('choosing'); ui.add('playing'); $('menu').hidden = true; $('hint').hidden = $('quit').hidden = $('hush').hidden = false; $('hint').classList.remove('gone'); tally.find(); meadow?.start(); }
+function leaveGame() { game.leave(); tally.close(); meadow?.stop(); chooser.home(); mode = 'portrait'; ui.add('choosing'); ui.remove('playing'); $('hint').hidden = $('quit').hidden = $('hush').hidden = true; $('place').classList.remove('on'); $('menu').hidden = false; }
 // Within it are others (games.js), each at the other end of a hollow log. Running in starts one (game.js), and running back out ends it.
 const arrive = (name) => { const p = $('place'); p.textContent = name; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); };
 let gaming = null; const tally = createTally(), leaveSays = (text, label = text) => { $('quit').title = text; $('quit').setAttribute('aria-label', label); };
@@ -111,7 +117,7 @@ function endGame() { game.end(); gaming = null; ui.remove('gaming', 'prompt'); t
 const goBack = () => through(gaming ? endGame : leaveGame);
 $('rerun').onclick = (e) => { e.currentTarget.blur(); listen(); const again = gaming; if (again) through(() => startGame(again)); };
 $('roam').onclick = () => through(endGame);
-$('run').onclick = (e) => { e.currentTarget.blur(); listen(); through(openGame); };
+$('run').onclick = (e) => { e.currentTarget.blur(); listen(); begin(openGame); };
 // Fingers bring up the stick and the jump button; keys put them away again.
 ui.toggle('touch', matchMedia('(hover: none) and (pointer: coarse)').matches);
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') ui.add('touch'); }, true);
@@ -165,6 +171,9 @@ addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); if (document.hidden) game?.release();
   if (mode === 'game' && meadow) sound.ctx[document.hidden ? 'suspend' : 'resume'](); });
 
+// ---- who he is ---------------------------------------------------------------------
+const chooser = createChooser(stage, { open: () => mode === 'portrait' && !onDark && !$('menu').hidden, fade: (fn) => through(fn, 0.22), start: { x: at[0], z: at[1] } }); ui.add('choosing');
+
 // ---- the loop --------------------------------------------------------------------
 function frame(ms) {
   const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
@@ -173,7 +182,10 @@ function frame(ms) {
   stage.post.veil = veil * veil * (3 - 2 * veil);
   stage.adapt(ms);
   if (mode === 'game') { game.update(dt); game.draw(); meadow?.update(game, camera); tally.update(game, camera, dt); return; }
-  if (mode === 'portrait') return draw(ms / 1000, START + (ms / 1000 / ORBIT_SECONDS) * Math.PI * 2);
+  if (mode === 'portrait') {
+    const angle = START + (ms / 1000 / ORBIT_SECONDS) * Math.PI * 2, far = camera.position.distanceTo(look); chooser.step(dt, far * Math.tan(rad(FOV / 2)) * camera.aspect, [Math.cos(angle), -Math.sin(angle)]);
+    const fresh = chooser.fresh; chooser.fresh = false; return draw(ms / 1000, angle, fresh, chooser.spot, chooser.slide, chooser.size);
+  }
   if (playing) {
     clock += dt; sound.follow(clock);
     if (clock >= film.duration) { clock = film.duration; playing = false; sound.stop(); through(openPortrait); veil = 0; }
@@ -194,4 +206,4 @@ if (params.has('a')) {           // one still of the portrait
 }
 
 // Hooks for inspecting single frames and timing the GPU.
-Object.assign(window, { dogScene: { ...stage, draw, at, RIG, THREE, showPosture, showMoment, Actor, body, getFilm, getGame, sound, renderSound, Meadow, getMeadow: () => meadow } });
+Object.assign(window, { dogScene: { ...stage, draw, at, RIG, THREE, showPosture, showMoment, Actor, body, chooser, getFilm, getGame, sound, renderSound, Meadow, getMeadow: () => meadow } });

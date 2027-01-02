@@ -3,7 +3,7 @@
 // moment can be shown in any order: pausing, scrubbing and jumping always give the same frame.
 import * as THREE from 'three';
 import { BONES, BONE, LEG_NAMES } from './skeleton.js';
-import { headToWorld } from './anatomy.js';
+import { DOG, SIZE, onFace, whenDog } from './anatomy.js';
 import { Pose, RIG, FUR, restPivot, SHUT } from './rig.js';
 import { POSTURES, CONTROLS, REST_SOLE, solveBody, pawTarget, pawState } from './body.js';
 
@@ -21,6 +21,7 @@ const EASE = {
   push: (x) => { const s = 1.1; return x < 1 ? 1 + (s + 1) * (x - 1) ** 3 + s * (x - 1) ** 2 : 1; },
 };
 // How he moves at a given speed: stride length, share of the stride each foot is down, and when each foot lands.
+// The speed is for a dog of Arlo's size. One who is larger by SIZE moves as he would at a speed smaller by SIZE, in strides longer by SIZE.
 export const trotness = (v) => ss(1.05, 1.65, v);
 export const strideLength = (v) => 0.30 + 0.32 * v;
 export const duty = (v) => lerp(0.62, 0.42, trotness(v));
@@ -33,7 +34,9 @@ const CHANNELS = [...CONTROLS, ...Object.keys(FACE)];
 // His toy (toy.js): the height of its middle when it lies on the grass, and where his teeth take hold, the top of its back.
 export const REST = 0.034, GRIP = V(0, 0.012, -0.010);
 // Where it sits when he carries it, in the sculpted pose.
-export const MOUTH = V(...headToWorld([0, -0.066, 0.102]));                    // between his front teeth: resting on the lower jaw, against the upper lip
+export const MOUTH = V();                                                      // between his front teeth: resting on the lower jaw, against the upper lip
+
+const HEAD_AIM = V(); whenDog(() => { MOUTH.set(...onFace([0, -0.066, 0.102])); HEAD_AIM.set(...onFace([0, 0.01, 0.06])); });
 
 export class Actor {
   constructor({ x = 0, z = 0, heading = 0, posture = 'stand', height = () => 0 } = {}) {
@@ -68,7 +71,7 @@ export class Actor {
   rootAt(t) {
     let r = this.home;
     for (const s of this.travels) if (t >= s.t0) r = s.at(t);
-    const dx = this.value('dx', t), dz = this.value('dz', t), c = Math.cos(r.heading), n = Math.sin(r.heading);
+    const dx = this.value('dx', t) * SIZE, dz = this.value('dz', t) * SIZE, c = Math.cos(r.heading), n = Math.sin(r.heading);
     return { heading: r.heading, x: r.x + c * dx + n * dz, z: r.z - n * dx + c * dz, speed: r.speed ?? 0, phase: r.phase ?? 0, bend: r.bend ?? 0, push: r.push ?? 0 };
   }
   // One paw lifts, travels and is planted. Between steps a paw never moves.
@@ -184,7 +187,7 @@ export class Actor {
       v += clamp(want - v, -brake * 2 * dt, accel * dt); v = Math.max(v, left > 0.004 ? 0.05 : 0);
       const q = along(s); h += wrap(q.heading - h) * (1 - Math.exp(-dt * 16));
       rec.push({ s, v, phase, x: q.x, z: q.z, h, a: (v - pv) / dt });
-      s += v * dt; phase += (Math.max(v, 0.22) / strideLength(v)) * dt;
+      s += v * dt; phase += (Math.max(v, 0.22) / (SIZE * strideLength(v / SIZE))) * dt;
       if (left <= 0.004) break;
     }
     const T1 = t0 + rec.length * dt, last = rec[rec.length - 1]; last.v = 0;
@@ -196,18 +199,18 @@ export class Actor {
     // Footfalls. Each foot lands where it will be under him halfway through its time on the ground.
     LEG_NAMES.forEach((name, li) => {
       const rest = REST_SOLE[li], front = li < 2, side = li % 2 ? -1 : 1, falls = []; let down = true, lifted = null;
-      const share = (r) => { const p = r.phase - landing(r.v)[name]; return p - Math.floor(p); };
+      const share = (r) => { const p = r.phase - landing(r.v / SIZE)[name]; return p - Math.floor(p); };
       for (let i = 0; i < rec.length; i++) {
-        const r = rec[i], on = share(r) < duty(r.v);
+        const r = rec[i], on = share(r) < duty(r.v / SIZE);
         if (down && !on) { lifted = i; down = false; }
         else if (!down && on) { falls.push([lifted, i]); down = true; }
       }
       if (!down) falls.push([lifted, Math.min(rec.length + 10, Math.max(rec.length - 1, lifted + 60))]);
-      const place = (r) => { const fast = trotness(r.v), x = side * lerp(Math.abs(rest.x), front ? 0.052 : 0.058, clamp(r.v / 2, 0, 1)), z = rest.z + (front ? -0.035 : 0.015) * clamp(r.v / 1.5, 0, 1) + fast * 0.0; const c = Math.cos(r.h), n = Math.sin(r.h); return V(r.x + c * x + n * z, 0, r.z - n * x + c * z); };
+      const place = (r) => { const x = SIZE * side * lerp(Math.abs(rest.x), front ? 0.052 : 0.058, clamp(r.v / 2, 0, 1)), z = SIZE * (rest.z + (front ? -0.035 : 0.015) * clamp(r.v / 1.5, 0, 1)); const c = Math.cos(r.h), n = Math.sin(r.h); return V(r.x + c * x + n * z, 0, r.z - n * x + c * z); };
       let where = this.steps[li][this.steps[li].length - 1].pos;
       falls.forEach(([a, b], n) => {
         const up = falls[n + 1]?.[0] ?? rec.length + 1e4, mid = up > rec.length ? rec.length - 1 : Math.min(rec.length - 1, Math.round((b + up) / 2)), r = rec[mid], pos = place(r), v = rec[Math.min(b, rec.length - 1)].v;
-        const t1 = t0 + b * dt, tA = Math.max(t0 + a * dt, t1 - lerp(0.36, 0.27, trotness(v))), far = pos.distanceTo(where);
+        const t1 = t0 + b * dt, tA = Math.max(t0 + a * dt, t1 - lerp(0.36, 0.27, trotness(v / SIZE))), far = pos.distanceTo(where);
         if (far < 0.012) return;
         this.steps[li].push({ t0: tA, t1, pos, yaw: r.h, lift: lerp(0.045, 0.085, clamp(v / 2, 0, 1)) * clamp(far / 0.2, 0.35, 1), run: true });
         this.events.push({ type: 'step', t: t1, gain: lerp(0.35, 0.8, clamp(v / 2, 0, 1)), leg: name }); where = pos;
@@ -231,9 +234,10 @@ export class Actor {
   // Lowers his head until his mouth is at the toy's back; finds the pose once.
   reachDown() {
     if (this.grab) return this.grab;
-    const pose = new Pose(), root = { x: 0, y: 0, z: 0, heading: 0 }, paws = LEG_NAMES.map((_, i) => ({ ...pawState(), pos: REST_SOLE[i].clone() })), p = V();
+    const pose = new Pose(), root = { x: 0, y: 0, z: 0, heading: 0 }, paws = LEG_NAMES.map((_, i) => ({ ...pawState(), pos: REST_SOLE[i].clone().multiplyScalar(SIZE) })), p = V();
     const at = (d) => { const c = { ...POSTURES.sniff, cy: POSTURES.sniff.cy - d, fz: 0.145 }; solveBody(c, root, paws, pose); pose.point(BONE.head, MOUTH, p); return c; };
-    let lo = -0.06, hi = 0.14; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; at(m); if (p.y > REST + GRIP.y) lo = m; else hi = m; }
+    let lo = -0.06, hi = 0.14; while (at(hi) && p.y > REST + GRIP.y && hi < 0.3) hi += 0.04;
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; at(m); if (p.y > REST + GRIP.y) lo = m; else hi = m; }
     const c = at((lo + hi) / 2);
     this.grab = { controls: c, z: p.z, y: p.y }; return this.grab;
   }
@@ -275,14 +279,13 @@ export const CARRY_JAW = 0.17, BITE_JAW = 0.02;
 
 // How the toy ends up lying across his mouth, seen from his own head; how hard he tosses it down; and which way it faces once it lands.
 export const UP = V(0, 1, 0), CARRY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 1.05, 0, 'YXZ')), TOSS = 0.62, LANDS = 0.45;
-const HEAD_AIM = V(...headToWorld([0, 0.01, 0.06]));
 export const pawAt = (list, t, out, trot) => {
   let i = list.length - 1; while (i > 0 && t < list[i].t0) i--;
   const s = list[i], prev = list[Math.max(0, i - 1)], next = list[i + 1];
   if (i > 0 && t < s.t1) {                                                        // in the air
     const u = (t - s.t0) / (s.t1 - s.t0), run = s.run, k = clamp(s.lift / 0.06, 0, 1.2);
     const go = lerp(u, EASE.soft(u), run ? 0.62 : 0.85), h = Math.sin(Math.PI * Math.pow(u, 0.78)) ** 1.25;
-    out.pos.lerpVectors(prev.pos, s.pos, go); out.pos.y = s.lift * h; out.yaw = lerp(prev.yaw, prev.yaw + wrap(s.yaw - prev.yaw), go);
+    out.pos.lerpVectors(prev.pos, s.pos, go); out.pos.y = s.lift * h * SIZE; out.yaw = lerp(prev.yaw, prev.yaw + wrap(s.yaw - prev.yaw), go);
     out.pitch = (run ? 0.42 : 0.2) * (1 - ss(0, 0.2, u)) + k * 0.75 * Math.sin(Math.PI * clamp(u / 0.72, 0, 1)) - 0.16 * k * ss(0.6, 0.86, u) * (1 - ss(0.93, 1, u));
     out.curl = k * (trot ? 0.75 : 0.62) * Math.sin(Math.PI * clamp(u / 0.85, 0, 1)) ** 1.3; out.down = 0;
   } else {
@@ -306,7 +309,7 @@ export class Coat {
   step(pose, heading, up, aim, dt) {
     const { ear, fur, was, vel, headVel, headWas, headAcc } = this, first = this.fresh; this.fresh = false;
     pose.point(BONE.head, HEAD_AIM, p); a.copy(p).sub(headWas).divideScalar(dt); if (first) a.set(0, 0, 0); headAcc.copy(a).sub(headVel).divideScalar(dt).clampLength(0, 60); headVel.copy(a); headWas.copy(p);
-    const down = headAcc.y;
+    headAcc.multiplyScalar(DOG.ears.flop); const down = headAcc.y;
     for (const i of [0, 1]) this.ears[i] = ear.step(i, up[i], dt, clamp(-down * 13, -260, 260));
     for (const i of [0, 1]) this.ears[2 + i] = ear.step(2 + i, aim[i], dt, clamp((headAcc.x * Math.sin(heading) + headAcc.z * Math.cos(heading)) * -7, -160, 160));
     for (let i = 0; i < was.length; i++) {
@@ -324,7 +327,7 @@ const p = V(), a = V();
 
 export class Performance {
   constructor(actor, seconds, toy, facing) {
-    this.seconds = seconds; this.frames = Math.ceil(seconds * FPS) + 2; this.data = new Float32Array(this.frames * STRIDE); this.events = actor.events.sort((a, b) => a.t - b.t); this.steps = actor.steps; this.strain = 0;
+    this.size = SIZE; this.seconds = seconds; this.frames = Math.ceil(seconds * FPS) + 2; this.data = new Float32Array(this.frames * STRIDE); this.events = actor.events.sort((a, b) => a.t - b.t); this.steps = actor.steps; this.strain = 0;
     this.#run(actor, toy, facing);
   }
   #run(A, toyStart, facing) {
@@ -340,9 +343,9 @@ export class Performance {
     for (let f = -warm; f < this.frames; f++) {
       const t = Math.max(0, f * dt), F = Object.fromEntries(Object.keys(FACE).map((k) => [k, A.value(k, t)]));
       CONTROLS.forEach((k, i) => { c[k] = smooth.step(i, A.value(k, t), dt); });
-      const r = A.rootAt(t), root = { x: r.x, y: 0, z: r.z, heading: r.heading }, v = r.speed, going = clamp(v / 0.5, 0, 1), k = trotness(v), ph = r.phase * TAU;
+      const r = A.rootAt(t), root = { x: r.x, y: 0, z: r.z, heading: r.heading }, v = r.speed, going = clamp(v / 0.5, 0, 1), k = trotness(v / SIZE), ph = r.phase * TAU;
       // Gait: a rocking walk, a springy trot, hips and shoulders swinging against each other.
-      const low = duty(v) / 2 * TAU;
+      const low = duty(v / SIZE) / 2 * TAU;
       const chestUp = going * lerp(0.0055 * Math.cos(2 * (ph - 0.07 * TAU)), -0.0135 * Math.cos(2 * (ph - low)), k), hipsUp = going * lerp(0.0055 * Math.cos(2 * (ph - 0.32 * TAU)), -0.0125 * Math.cos(2 * (ph - low) - 0.35), k);
       c.cy += chestUp; c.hy += hipsUp;
       c.pw += going * lerp(0.075, 0.045, k) * Math.cos(ph - low + Math.PI) ; c.cw += -going * lerp(0.05, 0.035, k) * Math.cos(ph - low + Math.PI + lerp(0.6, 0, k));
@@ -439,7 +442,7 @@ export class Performance {
   // How hard his chest and his hips press on the grass at time t, and where.
   low(t) {
     const f = Math.min(this.frames - 1, Math.round(t * FPS)) * STRIDE, D = this.data, x = f + POSE_SIZE + SWAY, h = D[x + 2];
-    return [[BONE.chest, 0.27, 0.19], [BONE.pelvis, 0.25, 0.15]].map(([b, hi, lo]) => { const o = f + b * 7; return { x: D[o], z: D[o + 2], h, press: 1 - ss(lo, hi, D[o + 1]) }; });
+    return [[BONE.chest, 0.27, 0.19], [BONE.pelvis, 0.25, 0.15]].map(([b, hi, lo]) => { const o = f + b * 7; return { x: D[o], z: D[o + 2], h, press: 1 - ss(lo, hi, D[o + 1] / SIZE) }; });
   }
 
   // What his breathing sounds like at time t: how full his ribs are, how hard he pants, how fast he travels.

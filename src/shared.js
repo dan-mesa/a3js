@@ -17,6 +17,7 @@ export const U = {
   uPixel: { value: 0.0005 },      // world size of one pixel at 1 m
   uSky: { value: null },
   uDog: { value: new THREE.Vector4(0, 0, 0, 1) }, // where he is: x, z, then sine and cosine of his heading
+  uDogSize: { value: 1 },         // how large he is beside the first dog
   uDogShade: { value: 1 },        // how much skylight he blocks from the ground under him
   uWarm: { value: 0 },            // 0 is mid-morning, 1 is just after sunrise
   uMist: { value: new THREE.Vector2(0, 2) }, // ground mist: density per metre at the ground, and the height it thins over
@@ -42,8 +43,8 @@ uniform float uTime, uShadowDepth, uPixel;
 uniform vec3 uSunDir, uSunCol, uSkyAmb, uGndAmb;
 uniform sampler2D uShadowMap;
 uniform mat4 uShadowMat;
-uniform vec4 uDog, uChin; uniform float uDogShade, uWarm; uniform vec2 uMist; uniform vec3 uMistCol, uFill;
-vec2 besideDog(vec2 p){ p -= uDog.xy; return vec2(uDog.w*p.x-uDog.z*p.y, uDog.z*p.x+uDog.w*p.y); } // ground position in his frame
+uniform vec4 uDog, uChin; uniform float uDogSize, uDogShade, uWarm; uniform vec2 uMist; uniform vec3 uMistCol, uFill;
+vec2 besideDog(vec2 p){ p -= uDog.xy; return vec2(uDog.w*p.x-uDog.z*p.y, uDog.z*p.x+uDog.w*p.y)/uDogSize; } // ground position in his frame, in lengths of his
 float sat(float x){ return clamp(x, 0., 1.); }
 float hash21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);

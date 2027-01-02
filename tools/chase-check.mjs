@@ -1,6 +1,7 @@
 // Dev tool: chases the runaway kite by itself, with the real rules and the real dog, and reports how each round went: seconds, points, rosette, and leaps that missed.
 // The player here goes where the arrow on the grass points (`lead` in chase.js) and leaps when the ring round the bow turns gold, up to `sloppy` seconds late. Run: node tools/chase-check.mjs [rounds] [sloppy]
 globalThis.location = { search: '' };
+await import('./who.mjs');
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep, hash, woods } = await import('../src/terrain.js'), { Chase, WAY, BOWS } = await import('../src/chase.js'), { spot } = await import('../src/hollow.js');
 const { sin, cos, hypot, atan2, abs, sign, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again

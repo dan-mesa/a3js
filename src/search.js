@@ -2,7 +2,7 @@
 // that band and follow it up the wind. On the way are tufts of blue wool, each of which leads to the next, and Bramble lies at the end. He comes to it through a hollow log (hollow.js).
 // This is how the scent lies, the rules and the points. wool.js draws it and tally.js keeps score on the screen. Nothing here draws, so tools/search-check.mjs can run it too.
 import * as THREE from 'three';
-import { headToWorld } from './anatomy.js';
+import { onFace, whenDog } from './anatomy.js';
 import { BONE } from './skeleton.js';
 import { height, woods, GROWN, NEST } from './terrain.js';
 import { DT } from './runner.js';
@@ -33,7 +33,7 @@ const COLD = 5;                                                      // seconds 
 const PAR = 200, SECOND = 15;                                        // points for every second under this many
 export const ROSETTES = [['Gold', 3400], ['Silver', 2200], ['Bronze', 0]];
 const SEEK = 2.6, CLOSE = 1.5;                                       // as fast as he goes with nothing to smell, and when the scent is strongest: a dog cannot sniff at a run
-const MOUTH = new THREE.Vector3(...headToWorld([0, -0.03, 0.10])), held = new THREE.Vector3();
+const MOUTH = new THREE.Vector3(), held = new THREE.Vector3(); whenDog(() => MOUTH.set(...onFace([0, -0.03, 0.10])));
 const GRAB = 0.46, LIFT = 1.15;                                      // seconds from finding Bramble to having him in his teeth, and to having his head up again
 
 export class Search {

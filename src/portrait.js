@@ -1,6 +1,6 @@
 // The landing-page portrait: he stands still, breathes, pants, and watches the camera as it circles him.
 import * as THREE from 'three';
-import { HEAD } from './anatomy.js';
+import { HEAD, SIZE } from './anatomy.js';
 import { RIG } from './rig.js';
 
 const rnd = (seed) => { const x = Math.sin(seed * 127.1) * 43758.5453; return x - Math.floor(x); };
@@ -23,7 +23,7 @@ export function animatePortrait(t, eye, snap = false) {
   const dt = snap ? 10 : Math.min(0.05, Math.max(0, t - state.t));
   state.t = t;
   // He watches the camera whenever it is roughly in front of him, then looks ahead again.
-  const dx = eye.x - HEAD[0], dy = eye.y - HEAD[1], dz = eye.z - HEAD[2];
+  const dx = eye.x - HEAD[0] * SIZE, dy = eye.y - HEAD[1] * SIZE, dz = eye.z - HEAD[2] * SIZE;
   const yaw = Math.atan2(dx, dz), front = 1 - THREE.MathUtils.smoothstep(Math.abs(yaw), 1.5, 2.3);
   const goalYaw = THREE.MathUtils.clamp(yaw, -1.0, 1.0) * 0.78 * front + wobble(t, 1) * 0.07;
   const goalPitch = -Math.atan2(dy, Math.hypot(dx, dz)) * 0.6 * front + 0.02 + wobble(t, 5) * 0.03;

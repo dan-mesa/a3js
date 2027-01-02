@@ -1,8 +1,9 @@
 // His tongue: a soft ribbon that lies along the jaw, slips out over his lower teeth and hangs just past his chin.
 // The path and the spade shape, narrow at the lip and widest near the tip, were traced from two photos of him panting.
 import { clamp, mix, ss, fbm, norm, cross, sub, lerp3, mul } from './math.mjs';
-import { C } from './coat.mjs';
-import { JAW, swing } from '../src/anatomy.js';
+import { DOG, JAW, swing } from '../src/anatomy.js';
+
+const { C } = await import(`./${DOG.id}/coat.mjs`);
 
 const PATH = [[-0.0560, 0.018], [-0.0560, 0.046], [-0.0590, 0.074], [-0.0680, 0.100], [-0.0740, 0.1205], [-0.0788, 0.1345], [-0.0868, 0.1430], [-0.0965, 0.1455], [-0.1055, 0.1440]]
   .map(([y, z]) => swing([0, y, z], JAW.open - 0.26).slice(1));             // drawn with his jaw at 0.26

@@ -1,4 +1,4 @@
-// Reads his body markings off the photos listed in body-pins.json and writes bake/body-map.bin.
+// Reads his body markings off the photos listed in body-pins.json and writes bake/arlo/body-map.bin.
 // He stands differently in every photo, so each is bent onto the model through paired landmarks
 // (a thin-plate spline) instead of solved as a rigid camera. Run: node tools/sample-body.mjs  (macOS; uses sips)
 import { execFileSync } from 'node:child_process';
@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bodySdf, headSdf, parts, gradient } from '../bake/sculpt.mjs';
-import { BODY, bodyPoint } from '../bake/coat-map.mjs';
+import { BODY, bodyPoint } from '../bake/arlo/coat-map.mjs';
 import { ss, mix, clamp, norm, dot, mad, sub, cross } from '../bake/math.mjs';
 
 const { note, ...VIEWS } = JSON.parse(readFileSync(new URL('./body-pins.json', import.meta.url)));
@@ -45,7 +45,7 @@ function spline(pins) {
 }
 const photos = Object.entries(VIEWS).map(([key, v]) => {
   const out = join(dir, `${key}.bmp`);
-  execFileSync('sips', ['-s', 'format', 'bmp', new URL(`../reference-photos/${v.photo}.jpg`, import.meta.url).pathname, '--out', out], { stdio: 'ignore' });
+  execFileSync('sips', ['-s', 'format', 'bmp', new URL(`../reference-photos/Arlo/${v.photo}.jpg`, import.meta.url).pathname, '--out', out], { stdio: 'ignore' });
   const b = readFileSync(out), start = b.readUInt32LE(10), W = b.readInt32LE(18), h = b.readInt32LE(22), H = Math.abs(h);
   const bytes = b.readUInt16LE(28) / 8, row = Math.ceil((W * bytes) / 4) * 4;
   const px = (gx, gy, r) => {                                           // mean colour of a small disc, in grid pixels
@@ -133,6 +133,6 @@ for (let pass = 0; pass < 70; pass++) {
     for (let m = 0; m < 3; m++) map[k * 4 + m] = Math.min(255, Math.round(map[k * 4 + m] * g));
   }
 }
-writeFileSync(new URL('../bake/body-map.bin', import.meta.url), map);
+writeFileSync(new URL('../bake/arlo/body-map.bin', import.meta.url), map);
 rmSync(dir, { recursive: true });
 console.log('texels lit by each photo', tally);

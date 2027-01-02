@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { U, COMMON, material } from './shared.js';
 import { LAYER_SHADOW } from './dog.js';
 import { GRIP } from './actor.js';
+import { SIZE } from './anatomy.js';
 
 const SHELLS = 16;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), f = (x) => x.toFixed(4), v3 = (p) => `vec3(${f(p.x)},${f(p.y)},${f(p.z)})`;
@@ -68,7 +69,7 @@ function build() {
 // How he hangs, squashes and lands. Shared by the picture and his shadow.
 const PLUSH = /* glsl */ `
 attribute vec3 aJoint; attribute vec2 aWho; attribute vec3 aPile;
-uniform mat3 uTurn; uniform vec4 uToy, uLimb[${LIMBS.length}]; uniform vec3 uFlop, uJaw, uSide; uniform float uSqueeze, uFloor;
+uniform mat3 uTurn; uniform vec4 uToy, uLimb[${LIMBS.length}]; uniform vec3 uFlop, uJaw, uSide; uniform float uSqueeze, uFloor, uBig;
 const vec3 GRIP=${v3(GRIP)}, HEAD=${v3(HEAD)};
 vec3 spin(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void plush(inout vec3 p, inout vec3 n){
@@ -78,12 +79,12 @@ void plush(inout vec3 p, inout vec3 n){
   vec3 d=p-GRIP; float a=dot(d,uSide), h=dot(d,uJaw), w=exp(-a*a/.00075);
   p-=uJaw*h*w*uSqueeze; p+=(d-uJaw*h)*(1.-w)*uSqueeze*.26;            // pinched between his teeth, and plumper either side
   float z=p.z-GRIP.z; p+=uFlop*4.2*z*z/(1.+z*z*170.);                  // both ends sag
-  p=uToy.xyz+uTurn*p; n=uTurn*n; p.y-=uFloor; p.y=uFloor+max(p.y,.002+.12*max(p.y,0.));    // flattened where he lies
+  p=uToy.xyz+uTurn*(GRIP+(p-GRIP)*uBig); n=uTurn*n;                    // as large beside him as it is beside Arlo p.y-=uFloor; p.y=uFloor+max(p.y,.002+.12*max(p.y,0.));    // flattened where he lies
 }`;
 
 export function createToy() {
   const group = new THREE.Group(), { out, index } = build(), m4 = new THREE.Matrix4(), size = { position: 3, normal: 3, aCol: 3, aPile: 3, aJoint: 3, aWho: 2 };
-  const own = { uTurn: { value: new THREE.Matrix3() }, uLimb: { value: LIMBS.map(() => new THREE.Vector4(0, 0, 0, 1)) }, uFlop: { value: V(0, 0, 0) }, uJaw: { value: V(0, 1, 0) }, uSide: { value: V(0, 0, 1) }, uSqueeze: { value: 0 }, uFloor: { value: 0 } };
+  const own = { uTurn: { value: new THREE.Matrix3() }, uLimb: { value: LIMBS.map(() => new THREE.Vector4(0, 0, 0, 1)) }, uFlop: { value: V(0, 0, 0) }, uJaw: { value: V(0, 1, 0) }, uSide: { value: V(0, 0, 1) }, uSqueeze: { value: 0 }, uFloor: { value: 0 }, uBig: { value: 1 } };
   const solid = new THREE.BufferGeometry(); for (const k in out) solid.setAttribute(k, new THREE.Float32BufferAttribute(out[k], size[k])); solid.setIndex(index);
   const g = new THREE.InstancedBufferGeometry(); g.index = solid.index; for (const k in out) g.setAttribute(k, solid.attributes[k]);
   g.setAttribute('aShell', new THREE.InstancedBufferAttribute(new Float32Array(SHELLS).map((_, i) => i / (SHELLS - 1)), 1)); g.instanceCount = SHELLS;
@@ -116,7 +117,7 @@ export function createToy() {
   const q = new THREE.Quaternion(), to = V(0, 0, 0);
   // `floor` is the height of the ground under him. `head` is the turn of the head whose jaws hold him; it sets which way he is pinched.
   group.show = ({ pos, rot, flop, squeeze }, head, floor = 0) => {
-    group.visible = true; own.uFloor.value = floor; U.uToy.value.set(pos.x, pos.y, pos.z, 0.05); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(rot)); own.uFlop.value.copy(flop); own.uSqueeze.value = squeeze;
+    group.visible = true; own.uFloor.value = floor; own.uBig.value = SIZE; U.uToy.value.set(pos.x, pos.y, pos.z, 0.05); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(rot)); own.uFlop.value.copy(flop); own.uSqueeze.value = squeeze;
     LIMBS.forEach((l, i) => { q.setFromUnitVectors(l.axis, to.copy(l.axis).addScaledVector(flop, l.give).normalize()); own.uLimb.value[i].set(q.x, q.y, q.z, q.w); });
     if (head) { q.copy(rot).invert().multiply(head); own.uJaw.value.set(0, 1, 0).applyQuaternion(q); own.uSide.value.set(1, 0, 0).applyQuaternion(q); }
   };

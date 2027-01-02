@@ -1,6 +1,7 @@
 // Dev tool: plays the herding game by itself, with the real rules and the real dog, and reports how each round went: seconds taken, points,
 // and any sheep left out. The player here is a plain one: it goes round behind the nearest sheep, then drives it at the flags. Run: node tools/herd-check.mjs [rounds] [first]
 globalThis.location = { search: '' };
+await import('./who.mjs');
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep } = await import('../src/terrain.js'), { Herd, FOLD, START, COUNT } = await import('../src/herd.js');
 const { sin, cos, hypot, atan2, min, max, abs, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), LIMIT = 420;
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again

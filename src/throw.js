@@ -3,7 +3,7 @@
 // next comes back the other way. He arrives through a hollow log (hollow.js). This is how discs fly, the rules and the points; disc.js draws it and tally.js keeps score on the screen.
 // Nothing here draws, so tools/throw-check.mjs can run it too.
 import * as THREE from 'three';
-import { headToWorld } from './anatomy.js';
+import { onFace, SIZE, whenDog } from './anatomy.js';
 import { BONE } from './skeleton.js';
 import { height, CUT } from './terrain.js';
 import { DT, PACE } from './runner.js';
@@ -35,7 +35,7 @@ const LEAP = 0.44, REACH = { flat: 0.60, up: 0.30 }, LOW = { flat: 0.46, up: 0.2
 // ---- the rules ------------------------------------------------------------------------
 const METRE = 5, HIGH = 150, MOST = 5;                                // points for each metre it flew, for the highest catch there is, and the most a row multiplies by
 export const ROSETTES = [['Gold', 8000], ['Silver', 4000], ['Bronze', 0]];
-const MOUTH = new THREE.Vector3(...headToWorld([0, -0.03, 0.10])), held = new THREE.Vector3();
+const MOUTH = new THREE.Vector3(), held = new THREE.Vector3(); whenDog(() => MOUTH.set(...onFace([0, -0.03, 0.10])));
 
 const gone = (u) => (1 - Math.exp(-SLOWS * u)) / (1 - Math.exp(-SLOWS)), blown = (u) => u ** 3;      // how much of the way, and of the wind's push, is behind it
 // One flight, as a function of time. `wind` is in metres a second.
@@ -72,7 +72,7 @@ export class Throw {
   pace(him) {
     if (!this.on || this.done) return Infinity; const ring = this.from.ring, off = hypot(him.x - ring.x, him.z - ring.z);
     if (this.mode === 'set') return 2.3; if (this.mode === 'back') return off < 8 ? 2.3 + max(0, off - 2) * 0.8 : Infinity; if (this.mode !== 'fly') return Infinity;
-    const d = this.disc, p = this.spot(), left = this.flight.meet - this.since, s = sin(him.heading), c = cos(him.heading), to = (o) => ({ ahead: (o.x - him.x) * s + (o.z - him.z) * c - 0.50, across: abs((o.x - him.x) * c - (o.z - him.z) * s) });
+    const d = this.disc, p = this.spot(), left = this.flight.meet - this.since, s = sin(him.heading), c = cos(him.heading), to = (o) => ({ ahead: (o.x - him.x) * s + (o.z - him.z) * c - 0.50 * SIZE, across: abs((o.x - him.x) * c - (o.z - him.z) * s) });
     if (left > 0.5) { const { ahead, across } = to(p); return ahead > 14 || across > max(2.5, ahead) || ahead < -2 ? Infinity : clamp(ahead / (left - 0.1), 0, PACE.run); }       // there as it comes down to him, and not before
     const { ahead, across } = to(d); return ahead > 8 || ahead < -4 || across > 3 ? Infinity : clamp(d.vx * s + d.vz * c + ahead / 0.5, 0, PACE.run);
   }
@@ -118,7 +118,7 @@ export class Throw {
     let flat = hypot(mouth.x - d.x, mouth.z - d.z); if (d.up < 2 && flat < 1.5 && flat > 0.1) { const k = min(flat, (him.air ? 1.3 : 0.5) * DT) / flat; slip.x += (mouth.x - d.x) * k; slip.z += (mouth.z - d.z) * k; }        // a disc he has all but reached comes his way a little
     const now = place(t), soon = place(t + 0.05); d.vx = (soon.x - now.x) / 0.05; d.vz = (soon.z - now.z) / 0.05; Object.assign(d, now); flat = hypot(mouth.x - d.x, mouth.z - d.z);
     // ---- his leap. The ring round the disc closes as the moment to press comes, and turns gold while a leap would meet it.
-    const then = place(t + LEAP), top = 0.50 + lerp(0.42, 0.74, clamp(abs(him.v) / 7, 0, 1)), over = place(t + LEAP - 0.04).y - him.Y - top, rx = mouth.x + sin(him.heading) * him.v * LEAP - then.x, rz = mouth.z + cos(him.heading) * him.v * LEAP - then.z;
+    const then = place(t + LEAP), top = 0.50 * SIZE + lerp(0.42, 0.74, clamp(abs(him.v) / 7, 0, 1)), over = place(t + LEAP - 0.04).y - him.Y - top, rx = mouth.x + sin(him.heading) * him.v * LEAP - then.x, rz = mouth.z + cos(him.heading) * him.v * LEAP - then.z;
     this.ripe = !him.air && hypot(rx, rz) < 0.62 && abs(over) < REACH.up - 0.05; this.close = clamp(over / 2.2, 0, 1);
     if (him.air) { this.leapt ??= { near: 9 }; this.leapt.near = min(this.leapt.near, flat); } else this.leapt = null; const up = abs(mouth.y - d.y), r = him.air ? REACH : LOW;
     if (flat < r.flat && up < r.up) return this.#take(him, mouth); if (t < f.T && d.up > 0.06) return;

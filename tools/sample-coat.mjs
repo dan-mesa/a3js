@@ -1,12 +1,12 @@
 // Reads his real markings off the reference photos: projects each photo through its solved
-// camera onto the sculpted head and writes the blended colours to bake/coat-map.bin.
+// camera onto the sculpted head and writes the blended colours to bake/arlo/coat-map.bin.
 // Run: node tools/sample-coat.mjs   (macOS; uses sips to decode). The bake only needs the map.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { headShutSdf as headSdfLocal, noseSdf, eyeLocal, almond } from '../bake/sculpt.mjs';
-import { MAP, mapPoint } from '../bake/coat-map.mjs';
+import { MAP, mapPoint } from '../bake/arlo/coat-map.mjs';
 import { ss, mix, clamp, norm, dot, mad, sub } from '../bake/math.mjs';
 import { gradient } from '../bake/sculpt.mjs';
 
@@ -22,7 +22,7 @@ const dir = mkdtempSync(join(tmpdir(), 'coat-'));
 const mul3 = (A, B) => A.map((r) => B[0].map((_, j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
 const photos = Object.entries(USE).map(([key, u]) => {
   const v = views[key], out = join(dir, `${key}.bmp`);
-  execFileSync('sips', ['-s', 'format', 'bmp', new URL(`../reference-photos/${v.photo}.jpg`, import.meta.url).pathname, '--out', out], { stdio: 'ignore' });
+  execFileSync('sips', ['-s', 'format', 'bmp', new URL(`../reference-photos/Arlo/${v.photo}.jpg`, import.meta.url).pathname, '--out', out], { stdio: 'ignore' });
   const b = readFileSync(out), start = b.readUInt32LE(10), W = b.readInt32LE(18), h = b.readInt32LE(22), H = Math.abs(h);
   const bytes = b.readUInt16LE(28) / 8, row = Math.ceil((W * bytes) / 4) * 4;
   if (W !== v.W || H !== v.H) throw new Error(`${v.photo}: expected ${v.W}x${v.H}, got ${W}x${H}`);
@@ -117,6 +117,6 @@ for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) {
   const lo = box.length >> 2, hi = Math.max(lo + 1, box.length - lo);
   for (let m = 0; m < 3; m++) { let t = 0; for (let k = lo; k < hi; k++) t += src[box[k] + m]; map[o + m] = Math.round(t / (hi - lo)); }
 }
-writeFileSync(new URL('../bake/coat-map.bin', import.meta.url), map);
+writeFileSync(new URL('../bake/arlo/coat-map.bin', import.meta.url), map);
 rmSync(dir, { recursive: true });
 console.log('texels lit by each photo', tally);

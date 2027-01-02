@@ -1,7 +1,7 @@
-// Red merle coat colours, painted from the reference photos.
+// Arlo's red merle, painted from the reference photos.
 // Every function returns linear RGB.
-import { mix, ss, clamp, fbm, noise, lerp3, mul } from './math.mjs';
-import { TAIL, noseHull } from './sculpt.mjs';
+import { mix, ss, clamp, fbm, noise, lerp3, mul } from '../math.mjs';
+import { TAIL, noseHull } from '../sculpt.mjs';
 import { photoColor, bodyPhoto } from './coat-map.mjs';
 
 const hex = (h) => [1, 3, 5].map((i) => {
@@ -180,6 +180,25 @@ export function headColor(h, n, lock, streak, seen = h, lip = 1) {
     c = lerp3(c, lerp3(lerp3(C.tan, C.copper, lock), C.pink, 0.55 * ss(-0.012, -0.002, y) * ss(0.012, 0.004, ax)), edge * mix(0.75, 0.15, upper));
   }
   return c;
+}
+export const UNDER = 0.5;                                                     // how light the skin of his body is beside the hair on it; over half, light also finds its way into the folds
+export const SOCKET = [0.026, 0.018];                                        // how far from the middle of his eye the dark skin round it reaches: to nothing, and in full
+// His nose, in the frame it was authored in: its colour, and how far inside a nostril a point is.
+export function noseColor([x, y, z]) {
+  const ax = Math.abs(x);
+  const e = fbm([x, y, z], 260, 2, 3) * 0.18;
+  // Pink patch inside his left nostril wing, a flush inside the right.
+  const l = ss(1.15, 0.8, Math.hypot((x - 0.0165) / 0.0072, (y + 0.0165) / 0.0052, (z - 0.136) / 0.0105) + e);
+  const r = 0.5 * ss(1.1, 0.7, Math.hypot((x + 0.0175) / 0.005, (y + 0.0165) / 0.0036, (z - 0.133) / 0.008) + e);
+  let c = lerp3(C.nose, C.nosePink, Math.max(l, r));
+  c = lerp3(c, C.pink, 0.26 * ss(0.134, 0.112, z + e * 0.03) * ss(-0.014, -0.003, y));                 // flushed on top, darker down the front
+  c = mul(c, mix(0.72, 1.08, ss(-0.030, -0.006, y + e * 0.02)));
+  const freckle = ss(0.12, 0.42, fbm([x, y, z], 700, 2, 9));
+  c = mul(c, 1 - 0.22 * freckle);
+  const hole = Math.min(Math.hypot((ax - 0.0088) / 0.005, (y + 0.0168) / 0.0044), Math.hypot((ax - 0.0142) / 0.0056, (y + 0.0192) / 0.002));
+  const dark = ss(1.0, 0.75, hole);
+  c = lerp3(c, mul(C.throat, x < 0 ? 0.7 : 0.4), dark);
+  return { c, dark };
 }
 export function earColor(t, side, back, lock, streak, p) {
   // Short brown fur, a shade darker toward the rim and tip; his right ear is the darker one.
