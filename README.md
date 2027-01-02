@@ -10,6 +10,7 @@ move along to the next one, and whoever is on the screen is who you watch and pl
 npm install
 npm run dev      # open the printed address
 npm run bake     # re-sculpt and re-groom every dog after editing bake/; `npm run bake -- wolfie` does one
+npm test         # play every game with every dog, and pass or fail; see Checking
 npm run build    # static site in docs/, which GitHub Pages serves; commit it to publish
 ```
 
@@ -252,6 +253,17 @@ Each thing is worth 200 and the sausages 400, times one more for each in a row w
 - `low` in `src/runner.js` is how far he crouches.
 
 ## Checking
+
+`npm test` plays every game with every dog, in a real browser, and passes or fails. GitHub does the same on every pull request and on `main`, and keeps the pictures with the run.
+
+- It takes about two minutes. `npm test -- kite wolfie` does only the games and dogs named; `opening`, `film` and `meadow` are names too. GitHub shares it out over six computers with `--part`. It needs Chrome; set `CHROME` to use another one.
+- For each dog it looks at the opening screen from all round him and at every shot of the film, and wanders about the meadow, digging and chasing rabbits, until he has seen everything in it. Then, for each game, he runs in through its log on the real keys, a simple player (`tools/players.js`) plays a round, the card at the end is read, and he goes back to the meadow.
+- It fails if the page reports an error, if a round cannot be finished in three tries, if the card is wrong, or if anything in a game or the meadow is never seen in the picture. It does not mind the score, so tuning does not upset it.
+- A picture of each is left in `test-pictures/`, all of them together in `all.jpg`.
+- A new dog is tested as soon as he is in `src/dogs.js`, and a new game as soon as it is in `src/games.js`. A game also needs a player in `tools/players.js`, and fails until it has one. Something new to find in the meadow is looked for by `meadow` in the same file.
+- `tools/test.mjs` runs it, and `tools/test-page.js` is the half inside the page: it takes over the clock, and draws only the moments it looks at.
+
+What follows is for tuning and for a closer look, and prints numbers to be read.
 
 Each of the checks below runs for Arlo. Put `DOG=wolfie` in front to run it for him.
 

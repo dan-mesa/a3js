@@ -6,17 +6,7 @@ await import('./who.mjs');
 const { Runner, DT } = await import('../src/runner.js'), { height, slope, deep } = await import('../src/terrain.js'), { Search, WAY, WIND, FAR, THINGS, winding } = await import('../src/search.js'), { spot } = await import('../src/hollow.js');
 const { sin, cos, hypot, atan2, abs, sign, PI } = Math, wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 let seed = 1; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; Math.random = rand;   // so that a round can be played again
-
-export function player(search, slow) {
-  let side = rand() < 0.5 ? 1 : -1, cast = 9, gone = 0, hop = 2; const late = [];
-  return (him) => {
-    const o = search.thing, { down, side: off } = search.drift(him.x, him.z), d = clamp(down - 3.5, 0, FAR), m = winding(d, search.time, o.luck), to = { x: o.x + WIND.x * d - WIND.z * m, z: o.z + WIND.z * d + WIND.x * m };
-    let want, jump = false; const near = abs(off) < search.reach && down > -2 && down < FAR - 4;                          // a wisp he can see: make for the band, a little up the wind
-    if (near || hypot(him.x - o.x, him.z - o.z) < 2.5) { want = atan2(to.x - him.x, to.z - him.z); cast = 9; gone = 0; hop = 1.5; }
-    else { gone += Math.max(him.v, 0) * DT; if (gone > cast) { gone = -cast; cast += 12; side = -side; } want = atan2(-side * WIND.z - WIND.x * 0.12, side * WIND.x - WIND.z * 0.12); if (down < -2) want = atan2(WIND.x, WIND.z); if ((hop -= DT) < 0) { jump = true; hop = 4; } }
-    const err = wrap(want - him.heading); late.push(abs(err) < 0.05 ? 0 : clamp(err * 2.5, -1, 1)); return { forward: 1, turn: late.length > slow / DT ? late.shift() : 0, jump };
-  };
-}
+const { bramble: player } = await import('./players.js');
 const rounds = +(process.argv[2] ?? 8), slow = +(process.argv[3] ?? 0.25), all = [];
 for (let n = 0; n < rounds; n++) {
   seed = n * 7919 + 1; rand(); const search = new Search(), him = new Runner({ ground: height, slope, deep, block: (x, z, r) => search.block(x, z, r) }), log = [], from = spot(WAY, 4.5); him.place(from.x, from.z, WAY.heading); search.begin(); search.running = true; him.held = 1.4; const play = player(search, slow);
