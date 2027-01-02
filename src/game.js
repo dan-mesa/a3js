@@ -98,7 +98,7 @@ export function createGame(stage) {
   };
   game.release = () => { down.clear(); touch.clear(); view.dragging = false; };
   game.leap = () => { leap = true; };
-  const turnView = (dx, dy) => { view.turn = wrap(view.turn - dx * 0.006); view.tip = clamp(view.tip + dy * 0.004, -0.22, 0.7); view.idle = 0; }, touch = createTouch({ leap: game.leap, look: turnView });
+  const turnView = (dx, dy) => { view.turn = wrap(view.turn - dx * 0.006); view.tip = clamp(view.tip + dy * 0.004, -0.22, 0.7); view.idle = 0; }, touch = createTouch({ leap: game.leap, look: (dx, dy) => turnView(dx * 0.7, dy * 0.7) });
   // A mouse drag looks around him. Fingers steer, look and jump: see touch.js.
   game.pointer = (type, e) => {
     if (e.pointerType === 'touch') return touch[type](e);
@@ -107,7 +107,8 @@ export function createGame(stage) {
     else if (type !== 'move') view.dragging = false;
   };
   function asked() {
-    const jump = leap, steered = touch.read(); leap = false; if (steered) return { ...steered, jump };
+    const jump = leap, steered = touch.read(kind?.tight ? 1 : innerHeight > innerWidth ? 0.7 : 0.85); leap = false; touch.fast(!!(steered && (play ? kind.rim && steered.dash : steered.sprint)));        // held upright a phone sees a narrower slice of the land, which swings by sooner
+    if (steered) return { ...steered, sprint: !play && steered.sprint, jump };
     const back = down.has('down'); return { forward: down.has('up') && !back ? 1 : 0, back, turn: (down.has('left') ? 1 : 0) - (down.has('right') ? 1 : 0), jump, dash: down.has('dash'), sprint: !play && down.has('dash') };      // in the meadow shift is a sprint; in a game it means what the game says
   }
 
