@@ -5,11 +5,12 @@ import { origin, height } from './terrain.js';
 import { nearest } from './hollow.js';
 import { GAMES } from './games.js';
 import { award } from './prizes.js';
+import { found } from './finds.js';
 
 const { sin, cos, hypot, min, max, PI } = Math, clamp = (x, a, b) => min(b, max(a, x));
 const $ = (id) => document.getElementById(id), number = (n) => n.toLocaleString('en');
 const WIDE = 70;  // metres from the middle of the map to its edge, in the meadow
-const GOLD = '#ffc94d', NAMES = Object.keys(GAMES);
+const GOLD = '#ffc94d', CREAM = '#fffdf4', NAMES = Object.keys(GAMES);
 
 export function createTally() {
   const map = $('map'), g = map.getContext('2d'), mark = $('mark'), pops = $('pops'), card = $('card'), at = new THREE.Vector3(), shown = {};
@@ -21,19 +22,23 @@ export function createTally() {
   // A place in the world, in pixels on the page. z is 1 or more behind the lens.
   const project = (x, y, z, camera) => { at.set(x - origin.x, y, z - origin.z).project(camera); return { x: (at.x * 0.5 + 0.5) * innerWidth, y: (0.5 - at.y * 0.5) * innerHeight, behind: at.z > 1 }; };
   $('find').innerHTML = NAMES.map((n) => `<span data-game="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${GAMES[n].icon}</svg><span><b>${GAMES[n].lead}</b><span id="to-${n}"></span></span></span>`).join('');
+  // What he has found in the meadow, under the map. Nothing shows until there is something to count.
+  const count = (what) => { const n = found(what).n; $(`got-${what}`).closest('span').hidden = !n; set(`got-${what}`, number(n)); };
+  const FURS = { brown: '#c79a68', black: '#1c1512', white: '#fffdf4' };
   function pop(text, e, camera, look) {
     const p = project(e.x, e.y, e.z, camera), el = document.createElement('b'); el.textContent = text; if (look) el.className = look; if (p.behind) { p.x = innerWidth / 2; p.y = innerHeight * 0.4; }
     el.style.left = `${clamp(p.x, 70, innerWidth - 70)}px`; el.style.top = `${clamp(p.y, 130, innerHeight - 120)}px`; pops.append(el); el.onanimationend = () => el.remove();
   }
 
   // Drawn with the way the camera looks at the top, and him in the middle.
-  function drawMap(rules, him, yaw, logs) {
+  function drawMap(rules, him, yaw, logs, rabbits) {
     const size = map.clientWidth, dpr = min(devicePixelRatio, 2), S = Math.round(size * dpr); if (!S) return; if (map.width !== S) map.width = map.height = S; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size, size);
     const R = size / 2, rim = finding ? 9 : 7, k = (R - rim) / (finding ? WIDE : on.board.reach), place = (x, z, loose) => { const dx = x - him.x, dz = z - him.z, a = -dx * cos(yaw) + dz * sin(yaw), b = dx * sin(yaw) + dz * cos(yaw), d = hypot(a, b) * k, far = d > R - rim && !loose ? (R - rim) / d : 1; return [R + a * k * far, R - b * k * far, far < 1]; };
     const dot = (x, y, r, fill, edge) => { g.beginPath(); g.arc(x, y, r, 0, PI * 2); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = 1.4; g.stroke(); } };
     g.strokeStyle = 'rgb(255 255 255 / 0.14)'; g.lineWidth = 1; for (const r of finding ? [25, 50] : [20, 40]) { g.beginPath(); g.arc(R, R, r * k, 0, PI * 2); g.stroke(); }
     // The way in, or out: the end of a log.
     const hole = (h, r) => { const [x, y, away] = place(h.x, h.z); dot(x, y, r, '#1d140c', away ? GOLD : 'rgb(255 253 244 / 0.8)'); };
+    if (finding && rabbits) for (const r of rabbits) { if (r.state === 'down') continue; const [x, y, away] = place(r.x, r.z); if (!away) dot(x, y, r.state === 'bolt' ? 2.9 : 2.1, FURS[r.coat], r.coat === 'black' ? CREAM : null); }
     if (finding) { logs.slice().reverse().forEach((h, i, a) => { const first = i === a.length - 1, r = first ? 8 : 7, p = pictures[h.game], [x, y] = place(h.x, h.z); g.globalAlpha = first ? 1 : 0.8; dot(x, y, r, '#1d140c', first ? GOLD : null); if (p.complete && p.naturalWidth) g.drawImage(p, x - r * 0.72, y - r * 0.72, r * 1.44, r * 1.44); }); g.globalAlpha = 1; } else on.board.draw(rules, { g, R, k, place, dot, hole, him });
     const a = yaw - him.heading; g.save(); g.translate(R, R); g.rotate(a); g.beginPath(); g.moveTo(0, -7); g.lineTo(4.6, 5); g.lineTo(0, 2.6); g.lineTo(-4.6, 5); g.closePath(); g.fillStyle = GOLD; g.strokeStyle = 'rgb(22 26 14 / 0.7)'; g.lineWidth = 1; g.fill(); g.stroke(); g.restore();
   }
@@ -44,6 +49,8 @@ export function createTally() {
     if (out) { const side = (p.behind ? -1 : 1) * (p.x - W / 2) < 0 ? -1 : 1; x = side < 0 ? x0 : W - x0; y = H * 0.42; $('point').style.transform = `rotate(${side < 0 ? 180 : 0}deg)`; } else y = clamp(y, y0, H * 0.6);
     mark.classList.toggle('out', out); mark.classList.toggle('left', out && x < W / 2); mark.classList.toggle('lined', to.lined); mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; set('away', `${out_ ? 'Way out, ' : ''}${Math.round(max(0, d - near))} m`);
   }
+  // What is said of the rabbits. The first he puts up when he has never caught one says what to do about it.
+  const told = (e) => (e.type === 'caught' ? { text: e.text, look: 'big' } : e.type === 'bolt' && e.first && !found('rabbits').n ? { text: 'A rabbit! Sprint after it', look: 'slow' } : e.type === 'under' && e.close ? { text: 'Gone to ground', look: 'bad' } : null);
   function showCard(rules) {
     $('brief').classList.add('gone'); const T = rules.tally;
     const { was, best, better } = award(NAMES.find((n) => GAMES[n] === on), T);
@@ -58,11 +65,12 @@ export function createTally() {
     open(kind) { on = kind; finding = false; $('tally').classList.remove('finding'); cardAt = 0; card.hidden = true; pops.replaceChildren(); for (const id of ['tally', 'mark']) $(id).hidden = false; for (const k in shown) delete shown[k]; },
     close() { on = null; finding = false; card.hidden = true; pops.replaceChildren(); for (const id of ['tally', 'mark']) $(id).hidden = true; },
     // Once a frame, after the picture is drawn.
-    update({ play, him, view, events, asking }, camera, dt) {
+    update({ play, him, view, events, asking, warren }, camera, dt) {
       if (finding) {                                                             // the nearest log for each game, nearest first
         const all = NAMES.map((n) => ({ n, ...nearest(him.x, him.z, 1, n)[0] })).filter((l) => l.h).sort((p, q) => Math.round(p.d) - Math.round(q.d));   // in whole metres, or the order would be down to chance where he sets out
         for (const n of NAMES) { const i = all.findIndex((l) => l.n === n), el = $(`to-${n}`).closest('[data-game]'); el.style.order = i; el.hidden = i < 0; }
-        all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run in' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h));
+        all.forEach(({ n, h, d }) => set(`to-${n}`, d < 16 && sin(him.heading) * (h.x - him.x) + cos(him.heading) * (h.z - him.z) > d * 0.5 ? 'Run in' : `${Math.round(d)} m`)); drawMap(null, him, view.yaw + view.turn, all.map((l) => l.h), warren.rabbits); count('rabbits');
+        for (const e of events) { const say = told(e); if (say) { pop(say.text, { x: e.x, y: e.y + 0.9, z: e.z }, camera, say.look); if (e.type === 'caught') { const s = $('got-rabbits'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); } } }
       }
       if (!on) return; const T = play.tally, board = on.board;
       if (!card.hidden) { if (!asking) { rested = true; off = 0; } else if (rested && (off += dt) > 0.5) card.hidden = true; }       // it goes if he sets off again
