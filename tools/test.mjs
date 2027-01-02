@@ -49,7 +49,7 @@ async function film(tab, dog) {
 }
 async function enter({ page, run }) { if (await run('where', 'menu')) { await page.click('#run'); await page.waitForFunction(() => { check.tick(); return check.where('meadow') && check.settled(); }, null, { polling: 20 }); } }
 async function meadow(tab, dog) {
-  await enter(tab); await tab.run('fresh'); let r, from = true; do { r = await tab.run('roam', from, { every: 10, least: 40, most: 180 }); from = false; need(!r.broken, r.broken); if (r.picture) await snap(tab, `${dog}-meadow`); } while (r.picture);
+  await enter(tab); await tab.run('fresh'); let r, from = true; do { r = await tab.run('roam', from, { every: 10, least: 40, most: MOST }); from = false; need(!r.broken, r.broken); if (r.picture) await snap(tab, `${dog}-meadow`); } while (r.picture);
   await visible(tab, 'the meadow', 'The meadow'); const { looks } = await tab.run('seen', 'the meadow'); return `everything in it seen, looked at ${looks} times`;
 }
 async function round(tab, dog, game) {

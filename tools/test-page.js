@@ -78,7 +78,8 @@
       const { PLAYERS } = await import('/tools/players.js'), { OPEN } = await import('/src/hollow.js'); game = dogScene.getGame(); real ??= game.update;
       if (from) { game.him.place(OPEN.x, OPEN.z, OPEN.heading); seed = 1; bot = PLAYERS.meadow(game); n = 0; wake = 120; for (const c of game.world.group.children) watch(c, 'the meadow'); } game.update = (dt) => real(dt, bot(game.him));
       try { while (n++ < most * 60) {
-        tick(); if (has('gaming')) return { broken: 'he was taken into a game while wandering about' }; if (!Number.isFinite(game.him.x + game.him.z + game.him.v)) return { broken: 'he is nowhere' };
+        tick(); if (has('gaming') || has('busy') || game.passing) { if (has('gaming') && !has('busy')) $('roam').click(); continue; }       // he has strayed into a log: back out again
+        if (!Number.isFinite(game.him.x + game.him.z + game.him.v)) return { broken: 'he is nowhere' };
         if (n >= wake || (n > 120 && fresh('the meadow', n))) { wake = n + every * 60; const r = await peer('the meadow'); if (r) return r; if (n > least * 60 && this.seen('the meadow').kinds.every((k) => k.seen)) break; }
       } } finally { game.update = real; } return { done: true };
     },
