@@ -52,9 +52,13 @@ void main(){ vec3 V=cameraPosition-vP; float d=length(V), near=closeUp(d), tone=
     float a=atan(vL.y,vL.x), coil=end?sin(r*62.+a+vnoise(vec2(a*5.,r*9.)+L.x)*2.5)*.5+.5:vnoise(vec2(vL.z*46.+L.x,a*5.))*.6+vnoise(vec2(vL.z*130.,a*14.))*.4, wisp=vnoise(vec2(a*(end?30.:9.),(end?r*50.:vL.z*90.))+L.xy);
     c=mix(vec3(.205,.135,.040),vec3(.640,.480,.190),sat(coil*.65+wisp*.5)*.85+.05); c*=end?mix(.75,1.,smoothstep(.0,.5,r)):mix(.8,1.,smoothstep(.0,.03,abs(abs(vL.z)-.28))); rough=coil; }
   else if(tone>5.2){ float a=atan(vL.y,vL.x), r=length(vL.xy), root=vnoise(vec2(a*5.+vnoise(vec2(r*3.,a*2.))*2.,r*1.3)+L.x), fine=vnoise(vec2(a*19.,r*7.)+L.z), clod=vnoise(vL.xy*7.)*.6+vnoise(vL.xy*19.)*.4; c=mix(vec3(.040,.026,.014),vec3(.150,.098,.056),clod); c=mix(c,vec3(.235,.175,.115)*(.6+.6*fine),smoothstep(.56,.70,root+(fine-.5)*.2)); occ*=.55+.45*smoothstep(.2,.6,clod); rough=clod*.6+root*.4; }    // torn up by the roots, with the earth still in them
-  else { float a=atan(vL.y,vL.x), ridge=vnoise(vec2(a*6.,vL.z*2.1)+L.x)*.6+vnoise(vec2(a*17.,vL.z*6.)+L.z)*.4, r=length(vL.xy), moss=smoothstep(.42,.80,N.y*.55+vnoise(L.xz*2.2)*.5+(ridge-.5)*.3)*vLook.z;
-    c=mix(vec3(.036,.028,.021),vec3(.205,.168,.128),smoothstep(.25,.75,ridge)); c=mix(c,mix(vec3(.045,.080,.012),vec3(.150,.215,.030),ridge),moss);
-    rough=ridge; }
+  // Old oak: long plates with dark furrows between them, broken across here and there, and lichen on the weathered side. Measured round from the top, so that no seam shows but where the moss or the ground hides it.
+  else { float a=abs(atan(vL.x,vL.y)), z=vL.z, sway=vnoise(vec2(a*1.6,z*.8)+L.z)*1.7, r=length(vL.xy);
+    float along=abs(vnoise(vec2(a*6.5+sway,z*.95)+L.x)-.5)*2., across=abs(vnoise(vec2(a*3.2,z*3.1+sway)+L.y+7.)-.5)*2., grain=mix(.5,vnoise(vec2(a*44.,z*7.)+L.x),near), pit=vnoise(vec2(a*15.,z*4.6)+L.z);
+    float plate=smoothstep(.02,.34,along)*(.45+.55*smoothstep(.0,.22,across)), ridge=plate*.72+pit*.2+grain*.12, moss=smoothstep(.42,.80,N.y*.55+vnoise(L.xz*2.2)*.5+(ridge-.5)*.3)*vLook.z;
+    c=mix(vec3(.030,.023,.017),mix(vec3(.118,.092,.068),vec3(.205,.172,.136),pit*.7+grain*.5-.1),smoothstep(.12,.62,ridge)); c=mix(c,vec3(.235,.245,.190)*(.7+.5*grain),smoothstep(.60,.72,vnoise(vec2(a*2.4,z*1.7)+L.y)+(pit-.5)*.35)*.6*plate);
+    float tuft=mix(.5,vnoise(vec2(a*58.,z*72.)+L.y)*.6+vnoise(vec2(a*131.,z*160.)+L.x)*.4,near); moss*=.72+.28*smoothstep(.0,.3,ridge);      // moss is a mat of tiny tufts, and fills the furrows half up
+    c=mix(c,mix(vec3(.030,.056,.008),vec3(.165,.228,.036),ridge*.45+tuft*.75-.12),moss); occ*=.62+.38*smoothstep(.0,.45,ridge+moss*.2); rough=mix(ridge,ridge*.55+tuft*.5,moss); }
 #else
 #ifdef COLUMN
   N=F; c=stone(L,N,200.,near,vLook.z,rough)*vec3(.50,.53,.58); c*=1.-.45*smoothstep(.06,.0,abs(fract(vL.y*1.25+vLook.x*3.)-.5))*(1.-N.y);      // cracked across here and there

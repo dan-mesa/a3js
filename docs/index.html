@@ -10,8 +10,8 @@
     <meta property="og:title" content="Dog in a field" />
     <meta property="og:description" content="Choose a dog in a sunny field, then watch The Squeaky Toy, a 47-second film he stars in, or run him about the meadow yourself." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='%23e0a02a' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M7 9c-5-1-6 6-2 7M25 9c5-1 6 6 2 7'/%3E%3C/g%3E%3Cellipse cx='16' cy='19' rx='9.5' ry='10' fill='%23e6d0a8'/%3E%3Cg fill='%236f9ab8'%3E%3Ccircle cx='9.5' cy='10' r='4.6'/%3E%3Ccircle cx='16' cy='7.5' r='5.4'/%3E%3Ccircle cx='22.5' cy='10' r='4.6'/%3E%3C/g%3E%3Ccircle cx='12' cy='18' r='1.6'/%3E%3Ccircle cx='20' cy='18' r='1.6'/%3E%3Cellipse cx='16' cy='22.6' rx='2.4' ry='1.6' fill='%238a2350'/%3E%3C/svg%3E" />
-    <script type="module" crossorigin src="./assets/index-DKwLrFLS.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-5qDmGYZs.css">
+    <script type="module" crossorigin src="./assets/index-CYNz0HPV.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DpSFfYZP.css">
   </head>
   <body>
     <div id="notice" class="notice" role="status"><i></i><p>Loading</p><button id="again" hidden>Reload</button></div>
@@ -26,14 +26,15 @@
       <button id="run" class="cta"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="5.4" cy="11" rx="2.1" ry="2.8" /><ellipse cx="9.6" cy="6.6" rx="2.2" ry="3" /><ellipse cx="14.4" cy="6.6" rx="2.2" ry="3" /><ellipse cx="18.6" cy="11" rx="2.1" ry="2.8" /><path d="M12 11.4c2.9 0 5.4 3 5.4 5.6 0 1.7-1.2 2.6-2.7 2.6-1.1 0-1.7-.5-2.7-.5s-1.6.5-2.7.5c-1.5 0-2.7-.9-2.7-2.6 0-2.6 2.5-5.6 5.4-5.6z" /></svg><span>Play the game</span></button>
       </div>
     </div>
-    <div id="hint" class="hint" hidden><p class="if-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move. Keep holding forward to trot, then run, or hold <kbd>Shift</kbd> to sprint. <kbd>Space</kbd> to jump.<br />Every hollow log leads to a game. Past the tall grass, chase rabbits, and follow blue wisps of scent to buried things.</p><p class="if-touch">Push the stick up to go, and past its ring to sprint.<br />Every hollow log leads to a game. Chase rabbits, and follow blue wisps of scent to buried things.</p></div>
+    <div id="hint" class="hint gone" role="status" hidden><p></p></div>
     <div id="brief" class="hint" hidden><p></p></div>
+    <div id="ribbon" class="ribbon" hidden><canvas role="img" aria-label="Compass"></canvas><p><b id="ahead"></b><span id="ahead-far"></span></p></div>
+    <div id="purse" class="purse" role="status"></div>
     <div id="tally" class="tally" hidden>
-      <div class="side"><canvas id="map" class="map" role="img" aria-label="Map of what is round him"></canvas><p class="got"><span hidden><svg viewBox="0 0 24 24" role="img" aria-label="Rabbits caught"><path d="M13.2 9.300C11.300 7.600 9.700 4.300 10.500 2.700c.8-1.500 3.200.6 4.400 4.300.4-2.900 1.700-5 2.900-4.600 1.400.5 1.200 3.900.2 6.400 1.800.8 3 2.300 3 3.900 0 1.300-1 2.200-2.600 2.400-.3 1.700-1 3-2 4h1.300c.9 0 1.500.6 1.500 1.400H7.700c-3 0-5-2-5-4.700a2 2 0 0 1 .5-3.900c.5 0 .9.2 1.200.4 1.300-1.700 3.400-2.700 5.600-2.700 1.100 0 2.200.1 3.200-.3zm3.900 2.100a.9.9 0 1 0 0 1.800.9.9 0 0 0 0-1.800z" /></svg><b id="got-rabbits">0</b></span><span hidden><svg viewBox="0 0 24 24" role="img" aria-label="Things dug up"><path d="M7.300 20.600a2.700 2.700 0 0 1-1.900-2 2.700 2.700 0 0 1-2-1.900 2.650 2.650 0 0 1 4.300-2.700l6.300-6.300a2.650 2.650 0 0 1 2.700-4.300 2.700 2.700 0 0 1 1.900 2 2.700 2.700 0 0 1 2 1.900 2.650 2.650 0 0 1-4.300 2.700l-6.300 6.300a2.650 2.650 0 0 1-2.700 4.300z" /></svg><b id="got-bones">0</b></span></p></div>
-      <p id="find" class="find"></p>
+      <div class="side"><canvas id="map" class="map" role="img" aria-label="Map of what is round him"></canvas></div>
       <div class="points"><output id="score">0</output><p><span id="count"></span><time id="time"></time></p><p id="chain" class="chain"><span id="times"></span><i><i id="left"></i></i></p></div>
     </div>
-    <div id="place" class="place" aria-live="polite"></div>
+    <div id="place" class="place" aria-live="polite"><b></b><small></small></div>
     <div id="mark" class="mark" aria-hidden="true" hidden><div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.2a1 1 0 0 1 1 1c3-1.7 5.5 1.3 8.4.3 1.3-.4 2.6-.5 3.6 0v8.2c-3.9-1.6-6 1.5-9.3.5A6 6 0 0 0 7 13.2V20a1 1 0 0 1-2 0V4.2a1 1 0 0 1 1-1z" /></svg><span id="away"></span><svg id="point" class="point" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg></div></div>
     <div id="pops" class="pops" aria-hidden="true"></div>
     <div id="card" class="card" role="status" hidden>
@@ -43,13 +44,21 @@
       <div class="choose"><button id="rerun" class="cta"></button><button id="roam" class="plain">Keep exploring</button></div></div>
     </div>
     <dialog id="pause" class="card pause" aria-labelledby="paused-at">
-      <div><h2 id="paused-at">Paused</h2><div id="reminder" class="reminder"></div><div id="finds"></div></div>
+      <header><h2 id="paused-at">Paused</h2><div id="pages" class="pages" role="tablist"></div></header>
+      <div class="page">
+        <section id="page-round" role="tabpanel" aria-labelledby="tab-round" hidden><p id="brief-again" class="reminder"></p></section>
+        <section id="page-map" role="tabpanel" aria-labelledby="tab-map" hidden><canvas id="chart" class="chart" role="img" aria-label="Map of the land he has seen"></canvas><p id="chart-note" class="note"></p></section>
+        <section id="page-finds" role="tabpanel" aria-labelledby="tab-finds" hidden></section>
+        <section id="page-set" role="tabpanel" aria-labelledby="tab-set" hidden><div id="dials" class="dials"></div><h3>Controls</h3>
+          <dl class="keys if-keys"><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move, or use the arrows</dd><dt><kbd>Shift</kbd></dt><dd>Sprint</dd><dt><kbd>Space</kbd></dt><dd>Jump. Hold it to go higher</dd><dt>Drag</dt><dd>Look round</dd><dt><kbd>J</kbd></dt><dd>Map and finds</dd><dt><kbd>M</kbd></dt><dd>Sound on and off</dd><dt><kbd>Esc</kbd></dt><dd>Pause</dd></dl>
+          <dl class="keys if-touch"><dt>Stick</dt><dd>Push up to go, and past the ring to sprint</dd><dt>Tap</dt><dd>Jump. Hold the button to go higher</dd><dt>Drag</dt><dd>Look round, with another finger</dd></dl>
+          <dl class="keys if-pad"><dt>Left stick</dt><dd>Move</dd><dt>Right stick</dt><dd>Look round</dd><dt><kbd>A</kbd></dt><dd>Jump. Hold it to go higher</dd><dt><kbd>RT</kbd></dt><dd>Sprint</dd><dt><kbd>Start</kbd></dt><dd>Pause, map and finds</dd></dl></section>
+      </div>
       <div class="options"><button id="resume" class="cta">Resume</button><button id="afresh" class="plain">Start again</button><button id="away-to" class="plain"></button></div>
     </dialog>
     <div id="stick" class="stick"><i></i></div>
     <button id="leap" class="leap"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M12 19V6M6 11.5L12 5.5l6 6" /></svg>Jump</button>
-    <button id="hush" class="quit hush" aria-label="Mute" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6l4.9 4V5.2l-4.9 4z" /><path class="if-sound" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M15.6 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4" /><path class="if-muted" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M16 9.5l5 5M21 9.5l-5 5" /></svg></button>
-    <button id="halt" class="quit" aria-label="Pause" title="Pause" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" /></svg></button>
+    <button id="halt" class="quit" aria-label="Pause, map and finds" title="Pause, map and finds" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" /></svg></button>
     <div id="bar" class="bar" role="group" aria-label="Film controls" hidden>
       <button id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="if-paused" d="M8 5.2v13.6a.9.9 0 0 0 1.37.77l11-6.8a.9.9 0 0 0 0-1.54l-11-6.8A.9.9 0 0 0 8 5.2z" /><path class="if-playing" d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" /></svg></button>
       <div id="track" class="track" role="slider" tabindex="0" aria-label="Position in the film" aria-valuemin="0"><div class="rail"></div><div id="shots"></div><div id="fill" class="fill"></div><div id="knob" class="knob"></div><output id="tip" class="tip"></output></div>
