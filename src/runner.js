@@ -60,7 +60,7 @@ export class Runner {
   // Where there are things to climb, stand(x, z, y) says which he would be standing on, or null, and water(x, z, ground) the level of the water, or null. Without them he is on plain ground, as in the games.
   constructor({ ground, slope, block = () => null, deep = () => 0, stand = null, water = null }) { this.deepAt = deep; this.stand = stand; this.water = water; this.ground = ground; this.slope = slope; this.block = block; this.pose = new Pose(); this.now = new Float64Array(LENGTH); this.was = new Float64Array(LENGTH); this.place(0, 0, 0); }
   place(x, z, heading) {
-    Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z, 1e9), on: null, rise: 0, swim: 0, wade: 0, wet: 0, damp: 0, shake: 9, dry: 0, lip: 0, tilt: { x: 0, z: 0 } });
+    Object.assign(this, { x, z, heading, v: 0, spin: 0, held: 0, phase: 0, going: false, air: null, squat: 0, crouch: 0, wish: 0, t: 0, idle: 0, seat: 0, heat: 0, airy: 0, wagging: 0.3, open: 0, turning: 0, woof: 9, deep: this.deepAt(x, z), Y: this.ground(x, z, 1e9), on: null, rise: 0, swim: 0, wade: 0, wet: 0, damp: 0, shake: 9, dry: 0, lip: 0, tilt: { x: 0, z: 0 }, eased: [], arc: { up: 0, tail: 0 }, side: 0, slid: 0 });
     // What a game may ask of him, each 0 to 1: his nose to the ground, how keen he is (it shows in his tail), something held in his mouth, and a bite on it; and how low he goes, to creep.
     Object.assign(this, { low: 0, dig: 0, nose: 0, keen: 0, hold: 0, bite: 0, whiff: 9 });
     this.prints = []; this.falls = footfalls(0, []); this.order = []; this.paws = LEG_NAMES.map(() => pawState()); this.events = [];
@@ -87,8 +87,8 @@ export class Runner {
   #say(type, gain = 1, p = this) { this.events.push({ type, gain, x: p.x, z: p.z, speed: Math.abs(this.v), deep: this.deep, at: this.t }); }
   // From his own frame (x to his left, z ahead) to the world, on the ground, and back.
   #world(x, z, out) { const c = Math.cos(this.heading), n = Math.sin(this.heading); out.set(this.x + c * x + n * z, 0, this.z - n * x + c * z); out.y = this.#footing(out.x, out.z); return out; }
-  // What a paw finds under it. Past the edge of a ledge it hangs, rather than reach for the bottom.
-  #footing(x, z) { const g = this.ground(x, z, this.Y + 0.26 * SIZE); return this.stand || this.swim ? Math.max(g, this.Y - 0.34 * SIZE) : g; }
+  // What a paw finds under it. Past the edge of a ledge it hangs, rather than reach for the bottom, and in deep water it strokes no lower than his leg is long.
+  #footing(x, z) { const g = this.ground(x, z, this.Y + lerp(0.26, 0.10, this.swim) * SIZE); return this.stand || this.swim ? Math.max(g, this.Y - lerp(0.18, -0.03, this.swim) * SIZE) : g; }
   #own(p) { const c = Math.cos(this.heading), n = Math.sin(this.heading), dx = p.x - this.x, dz = p.z - this.z; return { x: c * dx - n * dz, z: n * dx + c * dz }; }
   #print(L) { this.prints.push(L.print = { x: L.pos.x, z: L.pos.z, yaw: L.yaw, at: this.t, left: null }); }
   // Where a foot should come down: `stance` seconds later he will have passed over it, turning as he goes.
@@ -138,6 +138,9 @@ export class Runner {
       if (this.air?.caught) this.v = Math.max(this.v, 1.5); else if (head > 0.2) { this.v *= 1 - Math.min(1, head * head * dt * 14); this.held = Math.min(this.held, heldFor(this.v)); }
     }
 
+    // In the air a steep bank is as good as a wall: he slides down the face of it, and is not lifted to the top.
+    if (this.stand && this.air) { const over = this.ground(this.x, this.z, -Infinity) - this.Y - 0.2; if (over > 0) { const q = this.slope(this.x, this.z), m = Math.max(0.5, Math.hypot(q.x, q.z)), give = Math.min(over / m, 0.05 + speed * dt) / m; this.x -= q.x * give; this.z -= q.z * give; if ((q.x * Math.sin(this.heading) + q.z * Math.cos(this.heading)) * v > 0) this.v *= 1 - dt * 6; } }
+
     // ---- jumping --------------------------------------------------------------------
     if (jump) this.wish = 0.14; else this.wish -= dt;                         // a press just before he lands still counts
     const late = this.air?.fell && this.air.t < LATE; if (this.wish > 0 && (!this.air || late) && !this.crouch && free) { this.wish = 0; this.crouch = late ? 1e-6 : speed > 1.5 ? 0.085 : 0.15; }
@@ -151,11 +154,12 @@ export class Runner {
     if (this.air) {
       const A = this.air; A.t += dt; if (hold && A.vy > 0 && !A.fell && A.t < LIFT.long) A.vy += GRAVITY * dt * LIFT.share; A.vy -= GRAVITY * dt; this.Y += A.vy * dt;
       const left = (A.vy + Math.sqrt(Math.max(0, A.vy * A.vy + 2 * GRAVITY * Math.max(0, this.Y - under)))) / GRAVITY; leap = clamp(A.t / (A.t + left), 0, 1); if (A.fell) leap = Math.max(leap, 0.42 + 0.2 * Math.min(1, A.t * 3));
+      if (this.stand) leap = A.at = clamp(leap, A.at ?? 0, (A.at ?? leap) + 6.5 * dt);      // what is under him can change in a moment, from the foot of a cliff to its brink; he never does
       if (this.Y <= under && A.vy < 0) this.#land(landed = -A.vy, under, on, level, hold || this.wish > 0);
       if (this.air) landed = 0;
     } else {
       // On hills the ground falls away under him no faster than he can follow it. Where it falls faster, he has run off the edge of something.
-      const drop = from - this.rise - under; if (this.stand && drop > 0.11 * SIZE + speed * dt * 1.25 && !this.swim) { this.air = { t: 0, vy: 0, v0: speed, fell: true }; this.Y = from; this.#off(); }
+      const drop = from - this.rise - under; if (this.stand && drop > 0.11 * SIZE + speed * dt * 1.25 + this.slid && (!this.swim || drop > 0.3 * SIZE)) { this.air = { t: 0, vy: 0, v0: speed, fell: true }; this.Y = from; this.#off(); }
       else { if (this.stand && -drop > 0.04 + speed * dt * 1.2) this.rise += drop; this.rise *= Math.exp(-dt * 15); this.Y = under + this.rise; }      // up a step: his paws are on it at once, and the rest of him follows
     }
     this.on = this.air ? null : on;
@@ -163,7 +167,7 @@ export class Runner {
       // How wet he is: as high up him as the water has been, until he shakes it off or it dries.
       if (in_ > 0.03) { this.wet = Math.max(this.wet, Math.min(0.62, in_ > FLOAT ? 0.62 : in_ + 0.05)); this.damp = Math.min(1, this.damp + dt * 2.5); this.dry = 0; } else { this.dry += dt; this.damp = Math.max(0, this.damp - dt / 45); if (!this.damp) this.wet = 0; }
       if (this.wet > 0.25 && this.damp > 0.6 && this.dry > 0.7 && !asked && !this.air && this.shake > 3) this.shake = 0; const was = this.shake; this.shake += dt; if (was < 0.05 && this.shake >= 0.05) this.#say('shake'); if (this.shake < 1.35) { this.damp = Math.min(this.damp, lerp(1, 0.35, this.shake / 1.35)); this.idle = Math.min(this.idle, 2); } }
-    if (this.stand && !this.air && !this.on && !this.swim) { const T = this.tilt, m = Math.hypot(T.x, T.z); if (m > 1) { const q = Math.min(4, (m - 1) * 4) * dt / m; this.x -= T.x * q; this.z -= T.z * q; } }        // too steep to stand on: he slithers down it
+    this.slid = 0; if (this.stand && !this.air && !this.on && !this.swim) { const T = this.tilt, m = Math.hypot(T.x, T.z); if (m > 1) { const q = Math.min(4, (m - 1) * 4) * dt / m; this.x -= T.x * q; this.z -= T.z * q; if (m < 2.4) this.slid = q * m * m * 1.2; for (const { down, pos } of this.legs) if (down) { pos.x -= T.x * q; pos.z -= T.z * q; pos.y = this.#footing(pos.x, pos.z); } } }        // too steep to stand on: he slithers down it, and only from a cliff does he drop
     this.squat = toward(this.squat, this.crouch ? 1 : 0, dt / 0.09, dt / 0.12); this.airy = toward(this.airy, this.air ? 1 : 0, dt / 0.09, dt / 0.12);
 
     // ---- feet ---------------------------------------------------------------------------
@@ -196,7 +200,7 @@ export class Runner {
     const shove = this.push.step(0, clamp((v - before) / dt, -5, 5), dt); c.cz += shove * 0.006; c.cy -= Math.max(-shove, 0) * 0.005; c.hy -= Math.max(shove, 0) * 0.005;
     // Gathering to jump, stretched out in the air, and folding as he lands.
     const q = soft(this.squat); c.cy -= 0.035 * q; c.hy -= 0.075 * q; c.arch += 0.015 * q; c.np -= 0.15 * q;
-    if (this.airy) { const e = this.airy, up = this.air ? along([[0, 0.055], [0.3, 0.045], [0.62, -0.015], [1, -0.065]], leap, 1) : -0.03; c.cy += e * (up + 0.015); c.hy += e * (0.02 - up); c.np += e * (0.1 - up); c.hdp += e * 0.05; c.tl += e * 0.35 * (this.air ? lerp(-0.5, 1, leap) : 0); c.arch += e * 0.016 * Math.sin(Math.PI * leap); }
+    if (this.airy) { const e = this.airy, A = this.arc, ease = 1 - Math.exp(-dt * 18), up = A.up = lerp(A.up, this.air ? along([[0, 0.055], [0.3, 0.045], [0.62, -0.015], [1, -0.065]], leap, 1) : -0.03, ease); A.tail = lerp(A.tail, this.air ? lerp(-0.5, 1, leap) : 0, ease); c.cy += e * (up + 0.015); c.hy += e * (0.02 - up); c.np += e * (0.1 - up); c.hdp += e * 0.05; c.tl += e * 0.35 * A.tail; c.arch += e * 0.016 * Math.sin(Math.PI * leap); }
     const d0 = this.dip.step(0, 0, dt), d1 = this.dip.step(1, 0, dt); c.cy += Math.max(d0, -0.12); c.hy += Math.max(d1, -0.10); c.np -= d0 * 1.6;
     // Nose down to a scent, with a dab at each sniff, and working from side to side.
     this.whiff += dt; if (this.nose) { const n = this.nose, P = POSTURES.sniff; for (const q of ['cy', 'cz', 'cp', 'np', 'nl', 'hdp']) c[q] = lerp(c[q], P[q], n); const dab = Math.sin(Math.PI * clamp(this.whiff / 0.13, 0, 1)) * Math.min(1, n * 2); c.np -= 0.03 * dab; c.hdp -= 0.07 * dab; c.nw += 0.16 * n * Math.sin(this.t * 2.3) * (1 - this.hold); c.hdw += 0.10 * n * Math.sin(this.t * 2.3 - 0.5) * (1 - this.hold); }
@@ -205,11 +209,11 @@ export class Runner {
     // Digging: down in front and up behind, his head over the hole, and rocking with each stroke of his paws.
     if (this.dig) { const n = this.dig, r = Math.sin(this.t * TAU * 4.3); c.cy -= (0.085 + 0.010 * r) * n; c.cz += 0.020 * n; c.hy += 0.012 * n; c.cr += 0.07 * Math.sin(this.t * TAU * 2.15) * n; c.pr += 0.05 * Math.sin(this.t * TAU * 2.15 + 0.6) * n; c.hdp += 0.10 * n; c.hdw += 0.10 * n * Math.sin(this.t * TAU * 2.15); }
     // The land under each end of him.
-    const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.tilt = this.on ? LEVEL : this.slope(this.x + sx * mid, this.z + sz * mid);
+    const sx = Math.sin(this.heading), sz = Math.cos(this.heading), held = 1 - this.airy, tilt = this.tilt = on ? LEVEL : this.slope(this.x + sx * mid, this.z + sz * mid);
     const fore = 0.10 * SIZE, aft = -0.27 * SIZE;
     const reach = (at) => { const d = this.ground(this.x + sx * at, this.z + sz * at, this.Y + 0.26 * SIZE) - under; return this.stand || this.swim ? clamp(d, -0.20 * SIZE, 0.22 * SIZE) : d; }, dry = held * (1 - this.swim);
     this.ends.w = TAU * 5; const e0 = reach(fore) * dry / SIZE, e1 = reach(aft) * dry / SIZE; if (this.stand) { c.cy += this.ends.step(0, e0, dt); c.hy += this.ends.step(1, e1, dt); } else { c.cy += e0; c.hy += e1; }
-    const side = clamp(tilt.x * sz - tilt.z * sx, -0.8, 0.8) * held;
+    const side = this.side = lerp(this.side, clamp(tilt.x * sz - tilt.z * sx, -0.8, 0.8) * held, this.stand ? 1 - Math.exp(-dt * 12) : 1);
     // Swimming: low in the water behind, his head held up out of it, and a slow bob.
     if (this.swim) { const n = soft(this.swim), bob = Math.sin(this.t * 3.1) * 0.012; c.cy += (bob - 0.01) * n; c.hy += (bob * 0.6 - 0.075) * n; c.np -= 0.30 * n; c.nl += 0.10 * n; c.hdp += 0.02 * n; c.tl += 0.5 * n; c.cz += 0.01 * n; }
     // Hauling himself up: chest over the edge, hips thrown up after it.
@@ -249,6 +253,7 @@ export class Runner {
 
     // His forepaws take turns to reach out, rake the earth back under him and come forward again.
     if (this.dig) for (let i = 0; i < 2; i++) { const P = this.paws[i], u = frac(this.t * 2.15 + i * 0.5), down = u < 0.45, k = down ? soft(u / 0.45) : soft((u - 0.45) / 0.55), ahead = (down ? lerp(0.13, -0.07, k) : lerp(-0.07, 0.13, k)) * SIZE * this.dig, up = (down ? -0.02 : 0.10 * Math.sin(Math.PI * k)) * SIZE * this.dig; P.pos.x += Math.sin(this.heading) * ahead; P.pos.z += Math.cos(this.heading) * ahead; P.pos.y += up; P.curl = lerp(P.curl, down ? 0.1 : 0.7 * Math.sin(Math.PI * k), this.dig); P.pitch = lerp(P.pitch, down ? lerp(-0.1, 0.5, k) : 0.5 * (1 - k), this.dig); }
+    if (this.stand) this.#ease(speed);
     solveBody(c, { x: this.x, y: this.Y, z: this.z, heading: this.heading }, this.paws, this.pose);
     const perk = 0.08 * (1 - w) + 0.05 * k * (1 - r), aim = lerp(0.2 * (1 - w), -0.75, r); this.coat.step(this.pose, this.heading, [perk, perk], [aim, aim], dt);
     if ((K.blink -= dt) < 0) { K.blinkAt = this.t; K.blink = 1.6 + Math.random() * 3.2; }
@@ -256,7 +261,7 @@ export class Runner {
 
     // ---- remember this moment ---------------------------------------------------------------------
     const D = this.now; for (let i = 0; i < BONES.length; i++) { const P = this.pose.pos[i], Q = this.pose.rot[i], o = i * 10; D[o] = P.x; D[o + 1] = P.y; D[o + 2] = P.z; D[o + 3] = Q.x; D[o + 4] = Q.y; D[o + 5] = Q.z; D[o + 6] = Q.w; for (let j = 0; j < 3; j++) D[o + 7 + j] = this.coat.sway[i * 3 + j]; }
-    const open = soft(this.open), e = this.coat.ears, now = { x: this.x, y: this.Y, z: this.z, heading: this.heading, ground: under, tiltX: tilt.x, tiltZ: tilt.z, speed: v, high: this.Y - under,
+    const open = soft(this.open), e = this.coat.ears, slant = 1 / Math.max(1, Math.hypot(tilt.x, tilt.z)), now = { x: this.x, y: this.Y, z: this.z, heading: this.heading, ground: under, tiltX: tilt.x * slant, tiltZ: tilt.z * slant, speed: v, high: this.Y - under,
       jaw: lerp(lerp(lerp(SHUT, 0, open), 0.10, woof) + pant * 0.03 * (1 - woof), lerp(CARRY_JAW, BITE_JAW, this.bite), this.hold), swing: pant * -0.05, tongue: ss(0.3, 1, open) * (1 - this.hold), lid: Math.max(lid, 0.12 * r), earL: e[0], earR: e[1], aimL: e[2], aimR: e[3],
       gazeX: clamp((c.hdw - hw + yaw * calm + (c.hdw + yaw * calm - hw)) * 0.5 + this.turning * 0.12, -0.34, 0.34) / 0.7, gazeY: 0, breath: breath * 0.026 + pant * 0.012, seat: this.seat, bend: this.turning };
     for (const n of EXTRA) D[AT[n]] = now[n];
@@ -275,8 +280,8 @@ export class Runner {
     this.legs.forEach((L, i) => {
       const P = this.paws[i], p = frac(this.phase - falls[i]), left = (1 - p) / rate; let wait = 1;
       if (this.going) {
-        const lag = L.down && v > 0.2 ? this.#rest(i, 0, 0, 0, speed).z - this.#own(L.pos).z - speed * stood * 0.62 - 0.05 : 0;
-        if (lag > 0) this.#lift(i, Math.max(0.13, Math.min(left, 0.2)), lerp(0.05, 0.10, r));               // left too far behind: catch up
+        const lag = L.down && v > 0.2 ? this.#rest(i, 0, 0, 0, speed).z - this.#own(L.pos).z - speed * stood * 0.62 - 0.05 : 0, lost = this.stand && L.down && Math.abs(L.pos.y - this.Y) > 0.34 * SIZE;
+        if (lag > 0 || lost) this.#lift(i, Math.max(0.13, Math.min(left, 0.2)), lerp(0.05, 0.10, r));               // left too far behind: catch up
         else if (L.down) { if (p >= stance && left <= longest && left > 0.05) this.#lift(i, left, lerp(lerp(0.042, 0.085, clamp(speed / 2, 0, 1)), i < 2 ? 0.115 : 0.10, r)); else wait = Math.max(0, stance - p) / rate + Math.max(0, (1 - Math.max(p, stance)) / rate - longest); }
         else if (!landed) L.T = p >= stance ? left : Math.min(L.T - dt, 0.10);
       } else if (L.down) { if (start.includes(i)) this.#lift(i, pivoting ? 0.17 : 0.21, 0.035); } else if (!landed) L.T = Math.min(L.T - dt, 0.22);
@@ -292,9 +297,19 @@ export class Runner {
       this.#world(L.x, L.z, L.pos); L.yaw = this.heading + L.turn0 * (1 - ease);
       if (u >= 1) { this.#plant(i); this.#say('step', speed < 0.4 ? 0.22 : lerp(lerp(0.35, 0.6, clamp(speed / 2, 0, 1)), 1, r), L.pos); P.pos.copy(L.pos); P.yaw = L.yaw; P.curl = P.pitch = 0; P.down = 1; return; }
       const f = clamp(L.lift / (0.06 * SIZE), 0, 1.3) * clamp(Math.hypot(to.x - L.fx, to.z - L.fz) / 0.1, 0.4, 1), arc = Math.sin(Math.PI * Math.pow(u, 0.78)) ** 1.25;
-      L.pos.y += L.lift * arc + L.y0 * (1 - ease); P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
+      L.pos.y += L.lift * (i < 2 ? 1 : 1 - 0.6 * this.swim) * arc + L.y0 * (1 - ease); P.pos.copy(L.pos); P.yaw = L.yaw; P.down = 0;
       P.pitch = Math.max(L.pitch0 * (1 - ss(0, 0.25, u)), 0) + f * 0.75 * Math.sin(Math.PI * clamp(u / 0.72, 0, 1)) - 0.16 * f * ss(0.6, 0.86, u) * (1 - ss(0.93, 1, u));
       P.curl = L.curl0 * (1 - ss(0, 0.3, u)) + f * lerp(0.68, i < 2 ? 0.85 : 0.55, r) * Math.sin(Math.PI * clamp(u / 0.85, 0, 1)) ** 1.3;
+    });
+  }
+  // Where one way of moving gives way to another, as when he leaps, lands or starts to swim, a paw may be asked to be somewhere else at once. The difference is carried over and
+  // dies away in about a tenth of a second, so every change is smooth and none of them has to know about the others. A stride alone never asks for so much.
+  #ease(speed) {
+    this.paws.forEach((P, i) => {
+      const to = [P.pos.x, P.pos.y, P.pos.z, P.curl, P.pitch], E = this.eased[i]; if (!E) { this.eased[i] = { to, by: [0, 0, 0, 0, 0], go: [0, 0, 0, 0, 0] }; return; }
+      const next = E.to.map((q, k) => q + E.go[k]), off = Math.hypot(next[0] - to[0], next[1] - to[1], next[2] - to[2]), jolt = off > (0.06 + 0.032 * speed) * SIZE || Math.abs(next[1] - to[1]) > 0.045 * SIZE, fade = Math.exp(-DT * 20);
+      for (let k = 0; k < 5; k++) { E.by[k] = (E.by[k] + (jolt ? next[k] - to[k] : 0)) * fade; E.go[k] = jolt ? 0 : to[k] - E.to[k]; } E.to = to;
+      P.pos.x += E.by[0]; P.pos.y += E.by[1]; P.pos.z += E.by[2]; P.curl += E.by[3]; P.pitch += E.by[4];
     });
   }
   // Feet in the air during a jump.
