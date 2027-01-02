@@ -81,7 +81,7 @@ const performance = a.record(a.t, { toy });   // performance.show(seconds, pose)
 
 W A S D or the arrow keys move him, space jumps, dragging the mouse looks around, `m` mutes, escape leaves. Holding forward takes him from a walk to a trot to a run.
 In the meadow, holding shift as well makes him sprint. Inside a game shift does only what that game says, which so far is to run in the picnic.
-On a touch screen a stick appears under the first finger down: push up to go, sideways to turn, down to back up. A quick tap or the button jumps, and a second finger
+On a touch screen a stick appears under the first finger down: push up to go, on past its ring to sprint in the meadow (the ring turns gold), sideways to turn, down to back up. A quick tap or the button jumps, and a second finger
 looks around him. Held sideways, the left half steers and the right half looks. `?game` opens it directly.
 
 To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and open the Network address it prints.
@@ -97,7 +97,8 @@ To play the working copy on a phone on the same Wi-Fi, run `npx vite --host` and
   Its seed heads are `SEEDS` in `src/world.js`. Stems between the camera and his back lean out of the way (`open` in `src/field.js`), or he would be lost in it.
 - The drawing origin hops after him every few hundred metres (`centreOn`), because 32-bit positions are too coarse for his coat far from zero.
   Anything new that repeats across the ground must repeat a whole number of times in `SHIFT` metres, or it will jump when that happens.
-- `src/game.js` has the keys and camera, `src/touch.js` the stick and gestures.
+- `src/game.js` has the keys and camera, `src/touch.js` the stick and gestures. `steering` there is how a push to the side becomes a turn: nothing for the first little way (`STRAIGHT`), then slowly more (`BUILD`).
+  Where `src/game.js` calls `touch.read` it says how hard a thumb may turn him beside the keys: 0.7 with the phone upright, 0.85 sideways, and all of it in a game marked `tight` in `src/games.js`, which the show ring has to be. The keys are not affected.
 - Phones draw a lighter meadow. `LIGHTER` in `src/game.js` lists how light; the first is picked by timing a few frames while the page is black, and it steps down if
   frames come late. Fewer blades help a phone far more than fewer pixels. A phone held at 30 frames a second to save its battery is left at that.
 - `src/meadow.js` is the sound, played live. When the game opens, the film's synthesiser writes a few dozen short takes (`TAKES`): footfalls, breaths, phrases of birdsong.

@@ -112,7 +112,7 @@ function leaveGame() { game.leave(); tally.close(); meadow?.stop(); chooser.home
 // Within it are others (games.js), each at the other end of a hollow log. Running in starts one (game.js), and running back out ends it.
 const arrive = (name) => { const p = $('place'); p.textContent = name; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); };
 let gaming = null; const tally = createTally(), leaveSays = (text, label = text) => { $('quit').title = text; $('quit').setAttribute('aria-label', label); };
-function startGame(name) { const g = GAMES[name]; clearTimeout(briefly); game.begin(name); gaming = name; ui.add('gaming'); tally.open(g); $('hint').classList.add('gone'); $('brief').firstElementChild.innerHTML = g.brief; $('brief').hidden = false; $('brief').classList.remove('gone'); ui.toggle('prompt', !!g.prompt); leaveSays(g.stop); arrive(g.name); }
+function startGame(name) { const g = GAMES[name]; clearTimeout(briefly); game.begin(name); gaming = name; ui.add('gaming'); tally.open(g); $('hint').classList.add('gone'); $('brief').firstElementChild.innerHTML = `<span class="long">${g.brief}</span><span class="short">${g.short}</span>`; $('brief').hidden = false; $('brief').classList.remove('gone'); ui.toggle('prompt', !!g.prompt); leaveSays(g.stop); arrive(g.name); }
 function endGame() { game.end(); gaming = null; ui.remove('gaming', 'prompt'); tally.find(); arrive('The Meadow'); $('brief').hidden = true; leaveSays('Leave', 'Leave the game'); }
 const goBack = () => through(gaming ? endGame : leaveGame);
 $('rerun').onclick = (e) => { e.currentTarget.blur(); listen(); const again = gaming; if (again) through(() => startGame(again)); };
