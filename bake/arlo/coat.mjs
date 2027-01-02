@@ -181,6 +181,8 @@ export function headColor(h, n, lock, streak, seen = h, lip = 1) {
   }
   return c;
 }
+export const UNDER = 0.5;                                                     // how light the skin of his body is beside the hair on it; over half, light also finds its way into the folds
+export const SOCKET = [0.026, 0.018];                                        // how far from the middle of his eye the dark skin round it reaches: to nothing, and in full
 // His nose, in the frame it was authored in: its colour, and how far inside a nostril a point is.
 export function noseColor([x, y, z]) {
   const ax = Math.abs(x);

@@ -62,6 +62,27 @@ export function grow(p, n, S, layer, jit) {
   return pts;
 }
 
+// A hair that stands off him and curls, for a woolly or wavy coat, where grow() is for one that lies along him.
+//   dir   the way it is combed            rise  how far it stands up at the root: 0 along the skin, 1 straight out
+//   lay   how soon it turns that way      fall  how soon its own weight takes it down        off  how far from his skin it keeps
+//   curl  how far it swings out, as a share of its length      turns  how many times it comes round      turn  where in the turn it starts, which its whole lock shares
+// `skin` is the distance to whatever it must stay out of.
+export function growCurl(p, n, S, turn, skin = fullSdf, floor = true) {
+  const N = 9, step = S.L / N, flow = norm(S.dir), side = mad(flow, n, -dot(flow, n)), g = len(side) < 0.05 ? norm(cross(n, [1, 0, 0])) : norm(side);
+  let d = norm(mad(mul(g, 1 - S.rise), n, S.rise)), q = p; const mids = [p], pull = [flow[0] * S.lay / N, (flow[1] * S.lay - S.fall) / N, flow[2] * S.lay / N];
+  for (let i = 1; i <= N; i++) {
+    q = mad(q, d, step); const away = S.off * Math.min(1, (i / N) * 2.2), sd = skin(...q);
+    if (sd < away) q = mad(q, gradient(skin, ...q), Math.min(0.02, away - sd));
+    if (floor && q[1] < 0.004) q = [q[0], 0.004, q[2]];
+    d = norm(add(d, pull)); if (i % 3 === 0) mids.push(q);
+  }
+  const ax = norm(sub(mids[3], p)), u = norm(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), w = cross(u, ax), a0 = turn * Math.PI * 2;
+  return mids.map((m, i) => {
+    if (!i) return m; const t = i / 3, a = a0 + S.turns * Math.PI * 2 * t, r = S.curl * S.L * Math.min(1, t * 1.5);
+    const o = mad(mad(m, u, (Math.cos(a) - Math.cos(a0) * (1 - t)) * r), w, (Math.sin(a) - Math.sin(a0) * (1 - t)) * r); if (floor && o[1] < 0.003) o[1] = 0.003; return o;
+  });
+}
+
 export class Clumps {                                                      // guide hairs that gather neighbours
   constructor(cell) { this.cell = cell; this.map = new Map(); }
   key(p) { return p.map((v) => Math.floor(v / this.cell)); }
@@ -87,6 +108,13 @@ export const occlusion = (p, n) => {
   return clamp(o * 1.05, 0.24, 1);
 };
 export const jitter = () => [rand() * 2 - 1, rand() * 2 - 1];
+
+// Takes the sharpest corners off a hair, for one pulled about by its lock can fold back on itself.
+export function eased(pts) {
+  const Q = pts.slice();
+  for (let k = 0; k < 3; k++) for (const i of [1, 2]) { const fold = dot(norm(sub(Q[i], Q[i - 1])), norm(sub(Q[i + 1], Q[i]))); if (fold < 0.45) Q[i] = lerp3(Q[i], lerp3(Q[i - 1], Q[i + 1], 0.5), 0.5 * ss(0.45, -0.3, fold)); }
+  return Q;
+}
 
 export function clumped(pts, g, amount) {
   if (!g) return pts;

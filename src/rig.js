@@ -25,7 +25,7 @@ export const RIG = {
 // How he himself is built (dogs.js), which every dog shares the shaders for. Goes wherever RIG goes.
 export const BUILD = {
   uSize: { value: 1 }, uHead: { value: new THREE.Vector4() }, uNape: { value: new THREE.Vector3() }, uTailAt: { value: new THREE.Vector3() }, // the middle of his skull and its scale; where it joins his neck; where his tail swings from
-  uMuzzle: { value: new THREE.Vector2() }, uEarAt: { value: new THREE.Vector4() },                                                       // where his ears turn, and whether the sides of his head go with them
+  uMuzzle: { value: new THREE.Vector2() }, uLoll: { value: 1 }, uPale: { value: 0 }, uEarAt: { value: new THREE.Vector4() },                                                       // where his ears turn, and whether the sides of his head go with them
   uIris: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uWedge: { value: 0 }, uLids: { value: [new THREE.Vector3(), new THREE.Vector3()] },
 };
 // Only the pass that poses his hair needs these.
@@ -43,7 +43,7 @@ const f = (x) => x.toFixed(5), v = (a) => `vec3(${a.map(f).join(',')})`;
 const TONGUE_Y = [-0.0551, -0.0537, -0.0553, -0.0630, -0.0680, -0.0721, -0.0797, -0.0893, -0.0983];
 export const RIG_GLSL = /* glsl */ `
 uniform vec3 uSeal, uHeadRot; uniform float uBreath, uBlink, uTongue; uniform vec2 uWag, uEar, uEarAim, uGaze, uPant;
-uniform vec4 uBones[${B * 2}], uHead, uEarAt; uniform vec3 uNape, uTailAt; uniform vec2 uMuzzle; uniform float uSize;
+uniform vec4 uBones[${B * 2}], uHead, uEarAt; uniform vec3 uNape, uTailAt; uniform vec2 uMuzzle; uniform float uSize, uLoll;
 #define HEAD uHead.xyz
 #define HP uNape
 #define TP uTailAt
@@ -86,13 +86,14 @@ void rig(inout vec3 p, inout mat3 R){
     float e = gEar < 0. ? smoothstep(.034,.075,abs(h.x))*smoothstep(.02,.06,h.y)*uEarAt.w : gEar;
     if (e > 0.) { float sd = sign(h.x); vec2 t = sd > 0. ? vec2(uEar.x,uEarAim.x) : vec2(uEar.y,uEarAim.y); turn(p, R, HEAD+H*vec3(sd*uEarAt.x,uEarAt.yz), rotY(-sd*t.y*e)*rotZ(sd*t.x*e)); }
     float j = gJaw < 0. ? jawShare(h) : gJaw;
-    if (gTongue > 0. && uTongue < 1.) {                              // drawn back in, flat along the floor of his mouth
+    float loll = uTongue*uLoll;
+    if (gTongue > 0. && loll < 1.) {                              // drawn back in, flat along the floor of his mouth
       const float Y[9] = float[9](${TONGUE_Y.map(f).join(',')});
       float q = clamp(gTongue,0.,.999)*8.; int i = int(q); float yc = mix(Y[i], Y[i+1], fract(q));
       vec3 g = vec3(h.x*.9, 0., .018+gTongue*.080); g.y = -.0535-.13*(g.z-.02)+(h.y-yc)*.55;
-      p = HEAD + H*mix(onJaw(g), h, uTongue)*uHead.w;
+      p = HEAD + H*mix(onJaw(g), h, loll)*uHead.w;
     }
-    if (gTongue > .5) { float s = smoothstep(.5,1.,gTongue); turn(p, R, HEAD+H*onJaw(vec3(0.,-.0755,.1225))*uHead.w, rotX(uPant.y*s*uTongue)); }
+    if (gTongue > .5) { float s = smoothstep(.5,1.,gTongue); turn(p, R, HEAD+H*onJaw(vec3(0.,-.0755,.1225))*uHead.w, rotX(uPant.y*s*loll)); }
     if (j > 0.) turn(p, R, HEAD+H*vec3(0.,${JAW.y.toFixed(4)},${JAW.z.toFixed(4)})*uHead.w, rotX(uPant.x*j));
     float seal = smoothstep(.10,.21,-uPant.x);                       // shut: the lower lip tucks up behind the upper, but his chin still shows
     if (j > 0. && seal > 0.) { vec3 u = inSkull(p); p += H*vec3(-u.x*.10, uSeal.x+clamp(-.050-u.y,0.,.022)*uSeal.z, uSeal.y)*seal*j*smoothstep(.02,.09,h.z); }
@@ -138,7 +139,7 @@ whenDog(() => {
   BONES.forEach((b, i) => rest[i].set(...b.pivot));
   SOLIDS.forEach(([, a, b, r], i) => { solids[i][1].set(...a); solids[i][2].set(...b); FUR.uRestA.value[i].set(...a, r); FUR.uRestB.value[i].set(...b); });
   const E = DOG.eyes, U = BUILD; U.uSize.value = SIZE; U.uHead.value.set(...HEAD, HEAD_SCALE); U.uNape.value.set(...HEAD_PIVOT); U.uTailAt.value.set(...TAIL_PIVOT);
-  U.uMuzzle.value.set(...DOG.muzzle); U.uEarAt.value.set(...DOG.ears.at, DOG.ears.sides); U.uWedge.value = E.wedge;
+  U.uMuzzle.value.set(...DOG.muzzle); U.uEarAt.value.set(...DOG.ears.at, DOG.ears.sides); U.uLoll.value = DOG.loll; U.uPale.value = DOG.pale; U.uWedge.value = E.wedge;
   U.uIris.value[0].set(...E.inner); U.uIris.value[1].set(...E.outer); E.lids.forEach((c, i) => U.uLids.value[i].set(...c));
 });
 const tmp = new THREE.Vector3();

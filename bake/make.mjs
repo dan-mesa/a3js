@@ -9,9 +9,10 @@ import { weightsAt } from './skin.mjs';
 import { DOG, headToWorld, headDirToWorld, jawWeight, shut, stretch, unstretch } from '../src/anatomy.js';
 import { ss, mix, lerp3, mul, norm, fbm } from './math.mjs';
 
-const { bodyColor, headColor, earColor, noseColor, C } = await import(`./${DOG.id}/coat.mjs`), { groom, earMesh } = await import(`./${DOG.id}/groom.mjs`);
+const { bodyColor, headColor, earColor, noseColor, SOCKET, UNDER, C } = await import(`./${DOG.id}/coat.mjs`), { groom, earMesh } = await import(`./${DOG.id}/groom.mjs`);
 const SCALE = 1.0; // int16 covers +-1 m
 const chunks = [], manifest = { scale: SCALE, buffers: {} };
+if (DOG.segments) manifest.segments = DOG.segments;
 let offset = 0;
 function put(name, arr, size) {
   const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength);
@@ -65,10 +66,10 @@ const hairs = groom(body, head);
 putMesh('body', body, (p, n) => {
   const d = parts(...p), leg = Math.min(...d.legs);
   const part = d.tail < Math.min(d.torso, leg) && onTail(p) ? 'tail' : leg < Math.min(d.torso, d.neck) - 0.004 && p[1] < 0.4 ? 'leg' : 'torso';
-  let c = mul(bodyColor(p, n, part, 0.5, 0.4), p[1] < 0.2 ? 0.75 : 0.5), wet = 0;
+  let c = mul(bodyColor(p, n, part, 0.5, 0.4), p[1] < 0.2 ? 0.75 : UNDER), wet = 0;
   if (p[1] < 0.012) c = C.nose;
   if (part === 'tail') wet = 1; // the body never shines, so this channel marks what wags
-  return { c, ao: occlusion(p, n) * 0.8, wet };
+  return { c, ao: Math.max(occlusion(p, n) * 0.8, UNDER - 0.5), wet };
 });
 const hp = head.pos.slice(), hn = head.nrm.slice();
 putMesh('head', toWorld(head), (p, n, i) => {
@@ -77,7 +78,7 @@ putMesh('head', toWorld(head), (p, n, i) => {
   let c = mul(headColor(hs, N, 0.5, 0.45, hs, edge), 0.72), wet = 0, ao = occlusion(p, n);
   const [u, v, w] = eyeLocal(...h), er = Math.hypot(u, v, w);
   if (er < 0.022 && w > 0) {
-    c = lerp3(c, C.dark, 0.85 * ss(0.026, 0.018, er));
+    c = lerp3(c, C.dark, 0.85 * ss(SOCKET[0], SOCKET[1], er));
     const rim = ss(0.0042, 0.0020, almond(u, v));
     c = lerp3(c, lerp3(lerp3(C.rim, C.lid, ss(0.0004, 0.0020, almond(u, v))), C.pink, 0.22 * ss(-0.006, -0.0095, u) * ss(0.0032, 0.0012, almond(u, v))), rim); wet = rim * 0.1; ao = Math.max(ao, 0.6);
   }

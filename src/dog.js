@@ -39,7 +39,7 @@ void main(){
 const SKIN_FRAG = /* glsl */ `
 varying vec3 vN, vC, vP; varying float vAo, vWet;
 ${COMMON}${BOUNCE}
-uniform samplerCube uSky;
+uniform samplerCube uSky; uniform float uPale;
 vec3 mirror(vec3 r, vec3 n){
   vec3 s = textureCube(uSky, r).rgb;
 #ifndef NOSE
@@ -63,6 +63,9 @@ void main(){
   vec3 amb = coatAmbient(N)+chestGlow(vP, N);
 #ifndef NOSE
   amb = mix(amb, dot(coatAmbient(vec3(0.,.3,.95)), vec3(.3,.55,.15))*vec3(1.45,.86,.82), smoothstep(.2,.45,vWet)*(1.-.55*vAo));   // light in there has bounced off pink
+#endif
+#if defined(BODY) || defined(EAR)
+  amb += uSunCol*.3*uPale;
 #endif
   vec3 c = vC*(uSunCol*wrap*sh + amb*vAo);
   c += vC*vec3(.55,.16,.12)*uSunCol*sat(dot(N,uSunDir)*-.4+.35)*.25*sh*vWet; // light bleeding through skin
@@ -274,7 +277,7 @@ export function createDog(renderer) {
       set('position', 'pos', 3); set('aNrm', 'nrm', 4, true); set('aCol', 'col', 4, true); set('aBone', 'bone', 4); set('aWt', 'wt', 4, true); g.setIndex(new THREE.BufferAttribute(get(`${n}.idx`), 1));
     }
     for (const [n, segs, shadowSegs, shadowShare] of COATS) {
-      const count = manifest.buffers[`${n}.col`].count / 4, tex = (k) => dataTexture(get(`${n}.${k}`)), geometry = ribbonBatch(segs, 0, count);
+      const count = manifest.buffers[`${n}.col`].count / 4, tex = (k) => dataTexture(get(`${n}.${k}`)), geometry = ribbonBatch(n === 'long' ? manifest.segments ?? segs : segs, 0, count);
       const posed = new THREE.WebGLRenderTarget(2048, ROWS(count), { count: 4, type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
       posed.textures.forEach((t, i) => { if (i) t.type = THREE.HalfFloatType; else if (bits.BITS) Object.assign(t, { type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI' }); }); posed.scissorTest = true;
       kit.coats[n] = { count, geometry, full: geometry.instanceCount, shade: ribbonBatch(shadowSegs, 0, count * shadowShare), uPts: tex('pts'), uCol: tex('col'), uNrm: tex('nrm'), uSkin: tex('skin'), posed };

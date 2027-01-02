@@ -96,9 +96,9 @@ export function solveBody(c, root, paws, pose) {
   set(BONE.neckA, nb, qa); set(BONE.neckB, nm, qb); set(BONE.head, hp, qh);
   // Tail.
   let q = qp.clone(), p = on(BONE.pelvis, restPivot[BONE.tail0]);
-  const lift = [0.42, 0.28, 0.14, 0.09, 0.07], curl = [0, 0.1, 0.25, 0.32, 0.33], side = [0.30, 0.24, 0.18, 0.15, 0.13];
+  const lift = [0.42, 0.28, 0.14, 0.09, 0.07], curl = [0, 0.1, 0.25, 0.32, 0.33], side = [0.30, 0.24, 0.18, 0.15, 0.13], down = 1 - THREE.MathUtils.smoothstep(c.hy, 0.16, 0.34);
   for (let i = 0; i < 5; i++) {
-    q = q.clone().multiply(turn(c.tl * lift[i] + c.tc * curl[i], 0, 0)).premultiply(Q().setFromAxisAngle(upv, (pose.tailWave?.[i] ?? 0) + c.ts * side[i]));
+    q = q.clone().multiply(turn((c.tl * lift[i] + c.tc * curl[i]) * DOG.lift + DOG.lie[i] * down, 0, 0)).premultiply(Q().setFromAxisAngle(upv, (pose.tailWave?.[i] ?? 0) + c.ts * side[i]));
     set(BONE.tail0 + i, p, q);
     if (i < 4) p = p.clone().add(restPivot[BONE.tail0 + i + 1].clone().sub(restPivot[BONE.tail0 + i]).applyQuaternion(q));
   }
