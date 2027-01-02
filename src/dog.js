@@ -1,6 +1,6 @@
 // Assembles the baked dogs: skin, hair and eyes.
 import * as THREE from 'three';
-import { COMMON, material, drawsFloats } from './shared.js';
+import { COMMON, SKY_GLSL, material, drawsFloats } from './shared.js';
 import { RIG, BUILD, RIG_GLSL, FUR, FUR_GLSL } from './rig.js';
 import { ribbonBatch, dataTexture, BATCH_GLSL } from './batch.js';
 import { EYE, HEAD, headToWorld, whenDog, become } from './anatomy.js';
@@ -12,7 +12,7 @@ export const LAYER_SHADOW = 1;
 
 // Skylight plus the soft warm bounce his own white chest throws back.
 // Fur sits below the brightest tones, so sunlit white keeps its shape.
-const BOUNCE = '\n#define COAT .74\nvec3 coatAmbient(vec3 n){ return mix(vec3(.36,.335,.26), uSkyAmb*1.4, n.y*.5+.55)+fill(n); }\n// Sun on his white chest, thrown back up under his chin.\nvec3 chestGlow(vec3 p, vec3 n){ vec3 d = p-uChin.xyz; return uSunCol*(uChin.w*sat(.25-n.y)*exp(-dot(d,d)*120.)); }\n// Light left among tall grass, less the lower down.\nuniform vec2 uDeep; float inGrass(vec3 p){ return mix(.36, 1., smoothstep(-1.,.25,(p.y-uDeep.x)/uDeep.y)); }';
+const BOUNCE = '\n#define COAT .74\nvec3 coatAmbient(vec3 n){ return mix(vec3(.36,.335,.26)*uDim, uSkyAmb*1.4, n.y*.5+.55)+fill(n); }\n// Sun on his white chest, thrown back up under his chin.\nvec3 chestGlow(vec3 p, vec3 n){ vec3 d = p-uChin.xyz; return uSunCol*(uChin.w*sat(.25-n.y)*exp(-dot(d,d)*120.)); }\n// Light left among tall grass, less the lower down.\nuniform vec2 uDeep; float inGrass(vec3 p){ return mix(.36, 1., smoothstep(-1.,.25,(p.y-uDeep.x)/uDeep.y)); }';
 
 const SKIN_VERT = /* glsl */ `
 attribute vec4 aNrm, aCol, aBone, aWt;
@@ -39,9 +39,9 @@ void main(){
 const SKIN_FRAG = /* glsl */ `
 varying vec3 vN, vC, vP; varying float vAo, vWet;
 ${COMMON}${BOUNCE}
-uniform samplerCube uSky; uniform float uPale;
+${SKY_GLSL} uniform float uPale;
 vec3 mirror(vec3 r, vec3 n){
-  vec3 s = textureCube(uSky, r).rgb;
+  vec3 s = skyAt(r).rgb;
 #ifndef NOSE
   s = mix(vec3(.03,.04,.016)*uSunCol, s, smoothstep(0.,.3,r.y)*smoothstep(-.5,.1,n.y));  // wet things that face down see grass
 #endif
@@ -318,7 +318,7 @@ function addEyes(add, LIVE) {
       gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
     }`;
   const fragmentShader = /* glsl */ `
-    uniform float uSide, uLid, uWedge; uniform vec2 uGaze; uniform vec3 uIris[2], uLids[2]; uniform samplerCube uSky;
+    uniform float uSide, uLid, uWedge; uniform vec2 uGaze; uniform vec3 uIris[2], uLids[2]; ${SKY_GLSL}
     varying vec3 vL, vP, vN; varying mat3 vR;
     ${COMMON}
     void main(){
@@ -355,7 +355,7 @@ function addEyes(add, LIVE) {
       vec3 col = c*(uSunCol*sat(dot(N,uSunDir)*.8+.2)*sh*pool*.85 + (ambient(N)+fill(N))*1.2)*mix(.32,1.,lid);
       vec3 H = normalize(V+uSunDir), Rf = reflect(-V,N);
       float F = .028+.25*pow(1.-sat(dot(N,V)),4.);
-      col += textureCube(uSky, Rf).rgb*F*mix(.1,1.,lid);
+      col += skyAt(Rf).rgb*F*mix(.1,1.,lid);
       col += uSunCol*pow(sat(dot(N,H)),700.)*6.*sh;
       // Soft window of bright sky, the catchlight that makes eyes look alive.
       vec3 up = normalize(V + vec3(.08*sign(uSunDir.x)+.16*uSide,.25,0.));

@@ -12,8 +12,8 @@ export const SIGN = { along: LOG.half + 0.75, aside: 1.85 };                    
 
 // `game` is where it leads, by its name in games.js, and what its kite and signposts show. A log without one is only a tunnel: no kite, no signposts.
 export function lay(x, z, heading, game = null) {
-  const s = sin(heading), c = cos(heading), g = slope(x, z, LOG.half), tilt = g.x * s + g.z * c, S = SUN_DIR, along = S.x * s + S.z * c;
-  return { x, z, heading, game, s, c, y: height(x, z), tilt, sun: { along, across: S.x * c - S.z * s, up: S.y - tilt * along } };         // `sun` is where the sun is, from inside
+  const s = sin(heading), c = cos(heading), g = slope(x, z, LOG.half), tilt = g.x * s + g.z * c;
+  return { x, z, heading, game, s, c, y: height(x, z), tilt, get sun() { const S = SUN_DIR, along = S.x * s + S.z * c; return { along, across: S.x * c - S.z * s, up: S.y - tilt * along }; } };         // `sun` is where the sun is now, from inside
 }
 // A place as seen from the log: how far along it from the middle, and how far across.
 export const within = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return { along: dx * h.s + dz * h.c, across: dx * h.c - dz * h.s }; };

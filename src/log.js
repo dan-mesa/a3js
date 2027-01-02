@@ -141,7 +141,7 @@ void main(){
   float s=dot(N,uSunDir), sun=lit.x*treeShade(vP.xz)*sunThrough(vP,34.,.01,.004); if(vK<.5||vK>1.5) sun=treeShade(vP.xz)*sunThrough(vP,34.,.01,.004)*mix(lit.x,1.,max(step(1.52,length(vec2(vL.x,vL.y-${f(UP)}))),step(${f(HALF - 0.05)},abs(vL.z))));
   vec3 c=alb*(uSunCol*sun*occ*(soft>0.?sat(s*mix(1.,.72,soft)+.28*soft):sat(s))+ambient(N)*occ*lit.y*1.05);
   if(vK>3.5&&vK<4.5) c+=alb*vec3(1.4,1.35,.4)*uSunCol*sun*(.10+.45*pow(sat(dot(-V,uSunDir)),3.));                 // light through the ivy
-  if(vK>.5&&vK<1.5) c+=alb*vec3(.34,.40,.20)*lit.y*sat(-N.y*.6+.5)*.5;                                             // and off the grass outside
+  if(vK>.5&&vK<1.5) c+=alb*vec3(.34,.40,.20)*uDim*lit.y*sat(-N.y*.6+.5)*.5;                                             // and off the grass outside
   if(gloss>0.) c+=uSunCol*sun*pow(sat(dot(N,normalize(V+uSunDir))),40.)*.10*gloss;
   gl_FragColor=vec4(haze(c,vP),1.); }`;
 

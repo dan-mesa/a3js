@@ -16,6 +16,7 @@ import { Warren } from './warren.js';
 import { createRabbits } from './rabbits.js';
 import { note } from './finds.js';
 import { Bury } from './bury.js';
+import { STOPS, hour } from './hours.js';
 import { createTreasure } from './treasure.js';
 import { SIZE } from './anatomy.js';
 
@@ -44,7 +45,7 @@ export function createGame(stage) {
   const him = new Runner({ ground: height, slope, block, deep }), press = new Press(renderer), parting = new Parting(renderer);
   const down = new Set(), mouse = { x: 0, y: 0 }; let leap = false, late = 0, sun = 1, time = 0;
   const view = { yaw: OPEN.heading, dist: 2.7, y: 0, lift: 0, turn: 0, tip: 0, idle: 9, dragging: false, fov: 40, deep: 0, wide: 0, up: 0, peek: 0 }, look = new THREE.Vector3(), eye = new THREE.Vector3(), at = new THREE.Vector3();
-  const game = { him, world, view, warren, bury, events: [], glow: 0, get play() { return play; }, get kind() { return kind; }, started: false, onStart: null, onPass: null, asking: false, hollow: 0, get logs() { return lying; }, get passing() { return !!pass; }, level: null, levels: LIGHTER, lighten: (level) => lighten(level) };
+  const game = { him, world, view, warren, bury, events: [], glow: 0, minutes: STOPS.find((s) => s.name === new URLSearchParams(location.search).get('hour'))?.at ?? 0, get play() { return play; }, get kind() { return kind; }, started: false, onStart: null, onPass: null, asking: false, hollow: 0, get night() { return hour(game.minutes).night; }, get logs() { return lying; }, get passing() { return !!pass; }, level: null, levels: LIGHTER, lighten: (level) => lighten(level) };
 
   function settle(heading) { Object.assign(view, { yaw: heading, dist: 2.7, y: height(him.x, him.z), wide: 0, lift: 0, turn: 0, tip: 0, idle: 9, fov: 40 }); late = 0; game.started = false; parting.off(); }
   function begin(at = OPEN) { pass = null; armed = true; came = { h: nearest(at.x, at.z)[0].h, to: 1 }; him.place(at.x, at.z, at.heading); warren.clear(); bury.clear(him); settle(at.heading); down.clear(); touch.clear(); }
@@ -80,7 +81,7 @@ export function createGame(stage) {
   game.end = () => { clear(); warren.clear(); bury.clear(him); rabbits.visible = treasure.visible = true; emerge(came.h, -came.to); game.started = true; };
   function clear() { play?.end(); scene?.hide(); play = scene = kind = null; }
   game.enter = () => {
-    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); rabbits = createRabbits(renderer); treasure = createTreasure(); world.group.add(rabbits, treasure); } begin(); rabbits.visible = treasure.visible = true; lying = logsBy(him.x, him.z); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; stage.setLight('day');
+    if (!logs) { logs = createLogs(matchMedia(HANDHELD).matches, rosette); world.group.add(logs); rabbits = createRabbits(renderer); treasure = createTreasure(); world.group.add(rabbits, treasure); } begin(); rabbits.visible = treasure.visible = true; lying = logsBy(him.x, him.z); stage.field.visible = false; stage.toy.hide(); world.group.visible = true; shine();
     stage.dog.far = 0.42; stage.post.blur = 0; stage.post.fade = 1; U.uFill.value.setRGB(0, 0, 0); if (matchMedia(HANDHELD).matches) lighten(game.level ?? 1); game.draw(0); treasure.ready(true); rabbits.ready(() => stage.render(0)); treasure.ready(false);
     parting.step(DT, him, 1); parting.off();                                       // so the GPU has it ready before he reaches tall grass
     if (game.level !== null && !game.timed) { game.timed = true; const ms = stage.timeFrame(() => game.draw(0)) / LIGHTER[game.level].cost, fits = LIGHTER.findIndex((l) => ms * l.cost < AIM_MS); lighten(fits < 0 ? LIGHTER.length - 1 : fits); game.draw(0); }
@@ -94,7 +95,7 @@ export function createGame(stage) {
     return false;
   }
   // Puts everything back as the portrait and the film expect it.
-  game.leave = () => { clear(); rabbits.hide(); treasure.hide(); pass = null; world.group.visible = false; stage.field.visible = true; stage.dog.far = 1; stage.light.onDog = 1; U.uDogShade.value = 1; if (game.level !== null) { stage.pace.slower = null; stage.spend(); } FUR.uTilt.value.set(0, 0); RIG.uDeep.value.set(0, 0); press.off(); parting.off(); down.clear(); };
+  game.leave = () => { clear(); stage.setLight('day'); rabbits.hide(); treasure.hide(); pass = null; world.group.visible = false; stage.field.visible = true; stage.dog.far = 1; stage.light.onDog = 1; U.uDogShade.value = 1; if (game.level !== null) { stage.pace.slower = null; stage.spend(); } FUR.uTilt.value.set(0, 0); RIG.uDeep.value.set(0, 0); press.off(); parting.off(); down.clear(); };
 
   // ---- what the player is asking for --------------------------------------------
   game.key = (code, on) => {
@@ -121,7 +122,7 @@ export function createGame(stage) {
   // ---- time -------------------------------------------------------------------------
   // Moves the world on by dt seconds. `input` replaces the keys, for testing.
   game.update = (dt, input) => {
-    him.events.length = 0; game.events = []; if (play) play.events.length = 0; late = Math.min(late + dt, 0.12); time += dt; lying = play ? around(play.logs) : pass ? [pass.h, ...logsBy(him.x, him.z).filter((h) => h !== pass.h)].slice(0, SHOWN) : logsBy(him.x, him.z);
+    him.events.length = 0; game.events = []; if (play) play.events.length = 0; late = Math.min(late + dt, 0.12); time += dt; if (!play && game.started) game.minutes += dt / 60; lying = play ? around(play.logs) : pass ? [pass.h, ...logsBy(him.x, him.z).filter((h) => h !== pass.h)].slice(0, SHOWN) : logsBy(him.x, him.z);
     while (late >= DT - 1e-6) {
       let ask = input ?? asked(); mindLog(); game.asking = !pass && !!(ask.forward || ask.back || ask.turn || ask.jump); if (!game.started && game.asking) { game.started = true; if (play) play.running = true; game.onStart?.(); }
       if (pass) ask = led(); else if (!play) { if (bury.busy) ask = {}; else if (!ask.turn && ask.forward) ask = { ...ask, turn: bury.steer(him) }; ask.limit = bury.pace(him, ask.sprint); }
@@ -144,7 +145,10 @@ export function createGame(stage) {
   }
 
   // ---- drawing -------------------------------------------------------------------------
+  // It is the same hour throughout a game as when he went in. A phone makes do with a coarser sky.
+  const shine = () => stage.setHour(game.minutes, matchMedia(HANDHELD).matches ? 512 : 1024);
   game.draw = (t = time) => {
+    shine();
     if (centreOn(him.x, him.z)) press.off();                                      // the drawing origin has hopped after him; nothing seen should change
     parting.show();
     const n = him.show(clamp(late / DT, 0, 1), stage.pose, origin), ox = origin.x, oz = origin.z, mid = -0.08 * SIZE, cx = n.x + Math.sin(n.heading) * mid, cz = n.z + Math.cos(n.heading) * mid;

@@ -14,15 +14,26 @@ import { WAY as THROW_WAY } from './throw.js';
 import { WAY as BRAMBLE_WAY } from './search.js';
 import { WAY as PICNIC_WAY } from './picnic.js';
 
-const { lerp, smoothstep } = THREE.MathUtils;
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
 let seed = 23; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const EARTH = 860;            // how far the ground reaches
 const SHADE = { size: 320, res: 1024, step: 10 };
 export const own = { ...TERRAIN, ...PARTING, uHue: { value: null }, uShade: { value: null }, uShadeAt: { value: new THREE.Vector3(0, 0, 1 / SHADE.size) }, uCentre: { value: new THREE.Vector2() }, uSee: { value: new THREE.Vector2() }, // uSee.x: the height of his back
-  uCast: { value: null }, uCastAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4() }, uLead: { value: new THREE.Vector4() }, uBend: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector4() }, uWinds: { value: new THREE.Vector4() }, uWound: { value: 0 },  // shadows of what a game has put out, and its chalk ring: sheep.js, hurdles.js and kite.js set them
+  uCast: { value: null }, uCastAt: { value: new THREE.Vector3() }, uRing: { value: new THREE.Vector4(0, 0, 0, 0) }, uLead: { value: new THREE.Vector4() }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uWind: { value: new THREE.Vector4() }, uWinds: { value: new THREE.Vector4() }, uWound: { value: 0 },  // shadows of what a game has put out, and its chalk ring: sheep.js, hurdles.js and kite.js set them
   uWatch: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uWary: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uFar: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uWatching: { value: 0 },  // what the geese can see: geese.js
-  uLog: { value: new THREE.Vector4() }, uLogSun: { value: new THREE.Vector4() } };                                                               // the nearest hollow log: log.js
+  uLog: { value: new THREE.Vector4() }, uLogSun: { value: new THREE.Vector4(0, 0, 0, 0) } };                                                               // the nearest hollow log: log.js
 export const endless = (o) => fieldMaterial({ ...o, defines: { ENDLESS: 1, ...o.defines }, uniforms: { ...own, ...o.uniforms } });
+
+// Fireflies over the grass, from dusk until it begins to get light. Each wanders about a place of its own and glows for a second or so at a time.
+function fireflies() {
+  const n = 220, g = new THREE.BufferGeometry(), at = new Float32Array(n * 3), luck = new Float32Array(n * 2); for (let i = 0; i < n * 3; i++) at[i] = rand(); for (let i = 0; i < n * 2; i++) luck[i] = rand(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('aLuck', new THREE.BufferAttribute(luck, 2));
+  const m = new THREE.Points(g, endless({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec2 aLuck; uniform float uFlies; varying float vA; ${COMMON}${FIELD_GLSL}
+    void main(){ float t=uTime*.35+aLuck.x*40.; vec2 p=position.xz*25.+vec2(sin(t)+.6*sin(t*2.3+1.),cos(t*.83)+.6*sin(t*1.9))*.9; p=mod(p-cameraPosition.xz+12.5,25.)-12.5+cameraPosition.xz;
+      vec3 w=vec3(p.x,height(p)+.35+.55*deep(p)+position.y*1.1+.15*sin(t*1.7),p.y); float l=distance(w,cameraPosition), blink=pow(max(0.,sin(uTime*(.9+aLuck.y*.6)+aLuck.x*60.)),3.);
+      vA=blink*uFlies*smoothstep(.8,1.8,l)*smoothstep(12.5,9.,l); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); gl_PointSize=clamp(.11/(uPixel*l),4.,90.); }`,
+    fragmentShader: 'varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(1.5,1.75,.35)*vA*(exp(-r*r*40.)*3.+exp(-r*4.5)*.35*smoothstep(1.,.7,r)),1.); }' }));
+  m.frustumCulled = false; m.renderOrder = 12; return m;
+}
 
 // The same patches of colour as the portrait's field, made to tile.
 function paintHue(renderer) {
@@ -241,9 +252,10 @@ class Trees {
         float a=vStem>.5?smoothstep(1.,.3,abs(vQ.x))*.8:smoothstep(1.02,.62,r+(n-.5)*.75)*mix(.80,1.,smoothstep(.35,.6,n)); gl_FragColor=vec4(a*.93); }` }));
     m.frustumCulled = false; this.shadeScene = new THREE.Scene(); this.shadeScene.add(m); this.shadeG = g; this.shadeMax = MAX;
   }
+  // It is painted again when he has gone some way, and whenever the sun has moved a shadow by a few centimetres.
   #shade(x, z) {
-    const at = this.shadeAt; if (at && Math.abs(at.x - x) < SHADE.step && Math.abs(at.z - z) < SHADE.step && at.ox === origin.x && at.oz === origin.z) return;
-    const p = SHADE.size / SHADE.res; x = Math.round(x / p) * p; z = Math.round(z / p) * p; this.shadeAt = { x, z, ox: origin.x, oz: origin.z };
+    const at = this.shadeAt, ax = SUN_DIR.x / SUN_DIR.y, az = SUN_DIR.z / SUN_DIR.y, still = at && Math.hypot(at.ax - ax, at.az - az) < 0.008; if (at && (still || ++at.age < 4) && Math.abs(at.x - x) < SHADE.step && Math.abs(at.z - z) < SHADE.step && at.ox === origin.x && at.oz === origin.z) return;
+    const p = SHADE.size / SHADE.res; x = Math.round(x / p) * p; z = Math.round(z / p) * p; this.shadeAt = { x, z, ox: origin.x, oz: origin.z, ax, az, age: 0 };
     const k = 2 / SHADE.size; let n = 0; const add = (X, Z, long, wide, s, stem, own) => { if (n >= this.shadeMax) return; this.sa.array.set([(X - x) * k, (Z - z) * k, long * k, wide * k], n * 4); this.sb.array.set([s.sx, s.sz, stem, own * 9], n * 4); n++; };
     this.around(x, z, SHADE.size / 2 + 30, (c) => { for (const t of c.trees) { const s = this.#cast(t); add(s.x, s.z, s.long, s.wide, s, 0, t.hue); if (!KINDS[t.kind].shrub) add(t.x + s.sx * s.stem / 2, t.z + s.sz * s.stem / 2, s.stem / 2, 0.42, s, 1, t.hue); } });
     this.sa.needsUpdate = this.sb.needsUpdate = true; this.shadeG.instanceCount = n;
@@ -252,7 +264,7 @@ class Trees {
   }
   // How much sun reaches him at a spot: 1 in the open, little under a tree.
   sunAt(x, z) {
-    let sun = 1; this.around(x, z, 45, (c) => { for (const t of c.trees) { const s = this.#cast(t), dx = x - s.x, dz = z - s.z, l = (dx * s.sx + dz * s.sz) / s.long, w = (dx * s.sz - dz * s.sx) / s.wide; sun = Math.min(sun, 0.12 + 0.88 * smoothstep(Math.hypot(l, w), 0.72, 1.02)); } });
+    let sun = 1; this.around(x, z, clamp(12 * Math.hypot(SUN_DIR.x, SUN_DIR.z) / SUN_DIR.y + 10, 45, 110), (c) => { for (const t of c.trees) { const s = this.#cast(t), dx = x - s.x, dz = z - s.z, l = (dx * s.sx + dz * s.sz) / s.long, w = (dx * s.sz - dz * s.sx) / s.wide; sun = Math.min(sun, 0.12 + 0.88 * smoothstep(Math.hypot(l, w), 0.72, 1.02)); } });
     return sun;
   }
   // Pushes a round thing out of trunks and bushes. Returns the shove, or null.
@@ -265,7 +277,7 @@ class Trees {
 export function createWorld(renderer) {
   paintHue(renderer);
   const group = new THREE.Group(), layers = [...grass(), daisies()], trees = new Trees(renderer), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
-  group.add(ground(), ...layers.map((l) => l.group), trees.group, pollen({ ENDLESS: 1 }));
+  group.add(ground(), ...layers.map((l) => l.group), trees.group, pollen({ ENDLESS: 1 }), fireflies());
   return {
     group, trees, height, origin,
     // Lays everything out around x, z (where he is) for this camera. The camera must already be placed.
