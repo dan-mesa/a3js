@@ -29,7 +29,7 @@ npm run build    # static site in docs/, which GitHub Pages serves; commit it to
   His mouth is sculpted open by `JAW.open`; markings and fur were measured with it shut, so `shut()` maps between the two.
   In the live rig, `SHUT` and `SEAL` in `src/rig.js` set how his mouth looks closed; closing it further hides his lower jaw.
 - `bake/skin.mjs` works out which bones carry each hair and patch of skin.
-- `src/stage.js` is what both modes share: renderer, camera, light (`LIGHTS`: day and morning), shadows, field, dog.
+- `src/stage.js` is what both modes share: renderer, camera, light, shadows, field, dog. `src/light.js` describes the light of the portrait and the film (`DAY` and `MORNING`), and `src/hours.js` that of the meadow.
   The resolution cap (`MAX_PIXELS`) is here too.
 - `src/boot.js` starts the page: the loading notice, and a plain message if WebGL or the dog's files are missing.
 - `src/portrait.js` animates the landing page; `src/main.js` has the orbit (`ORBIT_SECONDS`), the play button and the film controls.
@@ -121,6 +121,15 @@ The pause screen repeats what to do: the `#hint` text in the meadow, and a game'
 - `src/meadow.js` is the sound, played live. When the game opens, the film's synthesiser writes a few dozen short takes (`TAKES`): footfalls, breaths, phrases of birdsong.
   The dog reports what he does and when (`#say` in `src/runner.js`), and a take is played for each. Birds sing from real trees and move off if he comes close.
   `HIS`, `BREATH` and `BIRDS` set how loud everything is; wind, leaves and rushing air are in `#steer`.
+
+### The time of day
+
+A day in the meadow takes 18 minutes. It begins in the morning whenever the page is opened. The sun climbs and crosses the sky, the evening turns gold and then red, a moon comes up with stars, fireflies and crickets, and it gets light again over mist. Birds are quiet by night. Time stops inside a game, so a round is played in one light from start to finish.
+`?game&hour=evening` starts at another hour: `morning`, `noon`, `evening`, `sunset`, `dusk`, `night`, `dawn` or `sunrise`.
+
+- `src/hours.js` is the day, and draws nothing. `STOPS` lists each sky: when it comes, where the sun or moon is, and how everything is lit. `LONG` is how long the day is. What each number means is in `src/light.js`.
+- `setHour` in `src/stage.js` shines it. The clouds are too slow to paint afresh every frame, so the next sky is painted beforehand on a second canvas, a tile a frame (`easel` in `src/sky.js`), and the one on show fades into it.
+- Shadows follow the sun. Those of trees are painted again whenever they have moved a few centimetres (`#shade` in `src/world.js`).
 
 ### Rabbits
 

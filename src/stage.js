@@ -8,6 +8,8 @@ import { DOG, SIZE, HEAD, onFace, whenDog } from './anatomy.js';
 import { DOGS, FIRST } from './dogs.js';
 import { createField, paintField, height } from './field.js';
 import { createSky } from './sky.js';
+import { DAY, MORNING } from './light.js';
+import { hour, STOPS } from './hours.js';
 import { Post } from './post.js';
 import { createToy } from './toy.js';
 
@@ -59,16 +61,31 @@ export function swap(id) { dog.wear(id); standAt(root.position.x, root.position.
   const url = new URL(location.href); if (url.searchParams.has('dog')) { url.searchParams.set('dog', id); history.replaceState(null, '', url); } }
 
 // ---- light --------------------------------------------------------------------
-const LIGHTS = {
-  day: { sun: SUN_DIR.clone(), col: [2.42, 2.12, 1.68], sky: [0.36, 0.45, 0.6], ground: [0.2, 0.22, 0.1], warm: 0, mist: [0, 2], mistCol: [0.62, 0.62, 0.62], exposure: 1.22 },
-  morning: { sun: new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 12.5), THREE.MathUtils.degToRad(62)), col: [2.75, 1.86, 1.05], sky: [0.40, 0.43, 0.54], ground: [0.25, 0.21, 0.10], warm: 1, mist: [0.020, 1.7], mistCol: [0.66, 0.58, 0.52], exposure: 1.30 },
-};
+const LIGHTS = { day: { ...DAY }, morning: { ...MORNING } };
 export const light = { onDog: 1 }; // share of the sun that reaches him
+// Everything but the sky itself.
+function shine(L) {
+  SUN_DIR.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - L.sun[1]), THREE.MathUtils.degToRad(L.sun[0])); U.uAway.value.set(-SUN_DIR.x / SUN_DIR.y, -SUN_DIR.z / SUN_DIR.y);
+  U.uSunCol.value.setRGB(...L.col); U.uSkyAmb.value.setRGB(...L.sky); U.uGndAmb.value.setRGB(...L.ground); U.uHaze.value.setRGB(...L.haze); U.uHazeSun.value.setRGB(...L.hazeSun); U.uDisc.value.setRGB(...L.disc);
+  U.uNight.value = L.night; U.uDim.value = L.dim; U.uFlies.value = L.flies; U.uMist.value.set(...L.mist); U.uMistCol.value.setRGB(...L.mistCol); post.exposure = L.exposure; post.glare = L.disc[0]; post.vivid = 1.12 - 0.47 * L.night;              // there is little colour to be seen by moonlight
+}
 export function setLight(name) {
   const L = LIGHTS[name]; if (setLight.now === name) return; setLight.now = name;
-  SUN_DIR.copy(L.sun); U.uSunCol.value.setRGB(...L.col); U.uSkyAmb.value.setRGB(...L.sky); U.uGndAmb.value.setRGB(...L.ground);
-  U.uWarm.value = L.warm; U.uMist.value.set(...L.mist); U.uMistCol.value.setRGB(...L.mistCol); post.exposure = L.exposure;
-  U.uSky.value = L.cube ??= sky.paint();
+  shine(L); U.uSky.value = U.uSkyTo.value = L.cube ??= sky.paint(L); U.uSkyMix.value = 0;
+}
+// The light of the meadow at a time of day (hours.js). The sky he sees fades into the next one, which is painted beforehand, a tile a frame, on whichever of two canvases is not in use.
+const easels = [], heaven = { from: -1, to: -1, ready: false, mix: 0 };
+export function setHour(minutes, size = 1024) {
+  const H = hour(minutes), { from, to, k } = H, other = (tex) => easels.find((e) => e.texture !== tex) ?? easels[0], lit = (i) => ({ ...STOPS[i], sun: STOPS[i].name === 'dawn' ? STOPS[i].then : STOPS[i].sun }); shine(H); setLight.now = null;
+  if (!easels.length) easels.push(sky.easel(size), sky.easel(size));
+  if (heaven.from !== from) {
+    if (heaven.to === from && heaven.ready) heaven.now = heaven.next;                                            // the usual way: what it was turning into is what it is now
+    else if (!from) heaven.now = LIGHTS.day.cube;
+    else { const e = other(null); e.start(lit(from)); while (!e.step()); heaven.now = e.texture; }       // straight to some other hour, which takes a moment
+    heaven.from = from; heaven.to = to; heaven.mix = 0; heaven.ready = !to; if (!to) heaven.next = LIGHTS.day.cube; else { heaven.easel = other(heaven.now); heaven.next = heaven.easel.texture; heaven.easel.start(lit(to)); }
+  }
+  if (!heaven.ready) heaven.ready = heaven.easel.step();
+  heaven.mix = heaven.ready ? Math.min(k, heaven.mix + 0.004) : 0; U.uSky.value = heaven.now; U.uSkyTo.value = heaven.next; U.uSkyMix.value = heaven.mix;
 }
 setLight('day');
 

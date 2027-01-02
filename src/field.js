@@ -88,7 +88,7 @@ float dogShade(vec2 p){ // sky blocked by the dog standing overhead
   float r=length((besideDog(p)-vec2(0.,-.08))/vec2(.34,.62)); return mix(1.-.58*uDogShade,1.,smoothstep(.25,1.35,r)); }
 vec3 haze(vec3 c, vec3 wp){
   vec3 d=wp-cameraPosition; float l=length(d); float s=pow(max(dot(d/l,uSunDir),0.),4.);
-  c=mix(c, mix(mix(vec3(.46,.62,.80),vec3(.60,.58,.60),uWarm), mix(vec3(1.0,.84,.58),vec3(1.25,.78,.42),uWarm), s*.8),
+  c=mix(c, mix(uHaze, uHazeSun, s*.8),
 #ifdef ENDLESS
     1.-exp(-l*mix(.0024,.0044,s)));   // thicker, to hide where the ground stops
 #else

@@ -1,7 +1,7 @@
 // Show-day things that the games share (sheep.js, hurdles.js and kite.js): painted posts, cords of pennants, flags that stream in the wind,
 // petals thrown up when something goes well, the gold arrow that shows him the way, and the map of shadows they cast.
 import * as THREE from 'three';
-import { SUN_DIR, COMMON, material } from './shared.js';
+import { COMMON, material } from './shared.js';
 import { FIELD_GLSL, PLAIN } from './field.js';
 import { endless, own } from './world.js';
 import { origin, hash } from './terrain.js';
@@ -77,8 +77,7 @@ export function createArrow() {
 // ---- shadows ---------------------------------------------------------------------------
 // Things are laid flat along the sun, as seen from above, into one map that ground and grass read (`openTo` in field.js). Red is sun lost, green is sky lost.
 const CAST = { size: 64, res: 1024 }; let target = null;
-const away = [-SUN_DIR.x / SUN_DIR.y, -SUN_DIR.z / SUN_DIR.y];
-export const LAY = `uniform vec3 uSpot; vec4 lay(vec3 p, float ground){ return vec4((p.xz+vec2(${f(away[0])},${f(away[1])})*max(0.,p.y-ground)-uSpot.xy)*uSpot.z,0.,1.); }`;
+export const LAY = `uniform vec3 uSpot; uniform vec2 uAway; vec4 lay(vec3 p, float ground){ return vec4((p.xz+uAway*max(0.,p.y-ground)-uSpot.xy)*uSpot.z,0.,1.); }`;
 const spot = { value: new THREE.Vector3(0, 0, 2 / CAST.size) };
 // A material that leaves the darker of what it draws and what is there.
 export const dark = (o) => material({ side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, ...o, uniforms: { ...o.uniforms, uSpot: spot } });

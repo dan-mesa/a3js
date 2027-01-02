@@ -24,6 +24,8 @@ export class Meadow {
     this.ctx = ctx; this.to = to; this.on = false; this.last = {}; this.singing = [];
     this.birds = BIRDS.map(([name, least, most, gain], i) => ({ name, least, most, gain, next: 1.2 + i * 1.7 + random() * 2, left: 0, perch: null }));
     const n = RATE * 5, d = (this.noise = ctx.createBuffer(1, n, RATE)).getChannelData(0); for (let i = 0; i < n; i++) d[i] = random() * 2 - 1;
+    // Crickets: short trills of a high note, a few to a second, with rests. Heard only by night.
+    const c = (this.crickets = ctx.createBuffer(1, RATE * 6, RATE)).getChannelData(0); for (let t = 0.1, k = 0; t < 5.7; t += ++k % 7 ? 0.42 : 1.1) for (let p = 0; p < 4; p++) { const a = floor((t + p * 0.042) * RATE), m = floor(RATE * 0.026); for (let i = 0; i < m; i++) c[a + i] += sin(PI * i / m) ** 2 * sin(2 * PI * 4150 * i / RATE) * (0.6 + 0.13 * p); }
     this.ready = this.#record().catch((e) => console.warn('Only the wind will be heard:', e));
   }
   // Asks for every take in one long strip, then cuts it up.
@@ -47,6 +49,7 @@ export class Meadow {
       const src = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain(), side = ctx.createStereoPanner(); src.buffer = this.noise; src.loop = true; band.type = 'bandpass'; band.Q.value = q; gain.gain.value = 0; side.pan.value = pan;
       src.connect(band).connect(gain).connect(side).connect(this.air.out); src.start(now, i * 0.77); return { src, f: band.frequency, g: gain.gain };
     });
+    for (const [i, pan] of [-0.7, 0.6].entries()) { const src = ctx.createBufferSource(), g = ctx.createGain(), side = ctx.createStereoPanner(); src.buffer = this.crickets; src.loop = true; src.playbackRate.value = 1 - i * 0.07; g.gain.value = 0; side.pan.value = pan; src.connect(g).connect(side).connect(this.air.out); src.start(now, i * 1.3); this.beds.push({ src, f: null, g: g.gain }); }
     this.steered = -1; this.wood = 0; for (const b of this.birds) { b.perch = null; b.next = now + 1 + random() * b.least; }
   }
   stop() {
@@ -68,13 +71,14 @@ export class Meadow {
   }
 
   // Once a frame, after the picture is drawn, with what he has just done (`him.events`) and where the camera is.
-  update({ him, world, events, hollow = 0 }, camera) {
+  update({ him, world, events, hollow = 0, night = 0 }, camera) {
+    this.night = night;
     this.hollow = hollow; if (!this.on) return; const now = this.ctx.currentTime, first = him.events[0]?.at ?? 0;
     for (const e of him.events) this.#his(e, e.at - first, camera);
     for (const e of events) this.#theirs(e, camera);
     for (const s of this.singing) s.pan.setTargetAtTime(this.#bearing(s.x, s.z, camera).pan, now, 0.05);
     if (this.singing.length && this.singing[0].until < now) this.singing.shift();
-    if (this.takes) for (const b of this.birds) if (now > b.next) this.#sing(b, him, world, camera, now);
+    if (this.takes) for (const b of this.birds) if (now > b.next) { if (night > 0.5) b.next = now + 2 + random() * 6; else this.#sing(b, him, world, camera, now); }
     if (now - this.steered > 0.05) { this.steered = now; this.#steer(him, now); }
   }
   #his(e, when, camera) {
@@ -134,6 +138,7 @@ export class Meadow {
     const gust = (pan, f) => max(0.12, 0.55 + 0.3 * sin(t * 0.42 + pan * 3) + 0.2 * sin(t * 1.13 + f));                // the film's breeze
     [[-0.8, 320, 0.085], [0.8, 390, 0.085], [0.1, 2600, 0.013]].forEach(([pan, f, gain], i) => { const k = gust(pan, f); set(i, gain * 1.3 * k, f * (0.8 + 0.4 * k)); });
     this.wood += (woods(him.x, him.z) - this.wood) * 0.06; const g = gust(0.4, 5); set(3, this.wood * 0.030 * g * g * 1.6, 3300 + 1200 * g);
+    for (const i of [6, 7]) this.beds[i].g.setTargetAtTime(0.011 * ramp(0.4, 0.9, this.night), t, 0.5);
     const rush = fast * fast; set(4, 0.075 * rush * (0.8 + 0.2 * sin(t * 5.1)), 420 + 420 * fast);
     set(5, 0.020 * fast * (him.air ? 0.15 : 1) + 0.050 * him.deep * min(1, fast * 1.5) * (him.air ? 0.6 : 1) + 0.012 * him.deep * g * g, 2600 + 1500 * fast);        // long stems hiss as he goes through, even in mid-jump, and a little in the wind
   }

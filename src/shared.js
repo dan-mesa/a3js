@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const deg = THREE.MathUtils.degToRad;
 // ?sun=azimuth,elevation relights the scene, for matching a reference photo.
 const [sunAz, sunEl] = (new URLSearchParams(location.search).get('sun') ?? '62,19').split(',').map(Number);
-export const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, deg(90 - sunEl), deg(sunAz));
+export const SUN = [sunAz, sunEl], SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, deg(90 - sunEl), deg(sunAz));
 export const U = {
   uTime: { value: 0 },
   uSunDir: { value: SUN_DIR },
@@ -15,11 +15,13 @@ export const U = {
   uShadowMat: { value: new THREE.Matrix4() },
   uShadowDepth: { value: 4 },
   uPixel: { value: 0.0005 },      // world size of one pixel at 1 m
-  uSky: { value: null },
+  uSky: { value: null }, uSkyTo: { value: null }, uSkyMix: { value: 0 }, // the sky, and the one it is turning into
+  uAway: { value: new THREE.Vector2(-SUN_DIR.x / SUN_DIR.y, -SUN_DIR.z / SUN_DIR.y) }, // how far a shadow falls for each metre of height
   uDog: { value: new THREE.Vector4(0, 0, 0, 1) }, // where he is: x, z, then sine and cosine of his heading
   uDogSize: { value: 1 },         // how large he is beside the first dog
   uDogShade: { value: 1 },        // how much skylight he blocks from the ground under him
-  uWarm: { value: 0 },            // 0 is mid-morning, 1 is just after sunrise
+  uNight: { value: 0 }, uDim: { value: 1 }, uFlies: { value: 0 }, // what these are is in light.js
+  uHaze: { value: new THREE.Color(0.46, 0.62, 0.80) }, uHazeSun: { value: new THREE.Color(1, 0.84, 0.58) }, uDisc: { value: new THREE.Color(1, 0.86, 0.62) },
   uMist: { value: new THREE.Vector2(0, 2) }, // ground mist: density per metre at the ground, and the height it thins over
   uMistCol: { value: new THREE.Color(0.62, 0.62, 0.62) },
   uGrassAt: { value: new THREE.Vector2() },  // where the dense grass is centred
@@ -38,12 +40,15 @@ export const drawsFloats = (renderer) => {
   gl.bindFramebuffer(gl.FRAMEBUFFER, was); gl.deleteFramebuffer(fb); gl.deleteTexture(tex); renderer.resetState(); return ok;
 };
 
+export const SKY_GLSL = /* glsl */ `uniform samplerCube uSky, uSkyTo; uniform float uSkyMix;
+vec4 skyAt(vec3 d){ vec4 c=textureCube(uSky,d); return uSkyMix>0.?mix(c,textureCube(uSkyTo,d),uSkyMix):c; }
+`;
 export const COMMON = /* glsl */ `
 uniform float uTime, uShadowDepth, uPixel;
 uniform vec3 uSunDir, uSunCol, uSkyAmb, uGndAmb;
 uniform sampler2D uShadowMap;
 uniform mat4 uShadowMat;
-uniform vec4 uDog, uChin; uniform float uDogSize, uDogShade, uWarm; uniform vec2 uMist; uniform vec3 uMistCol, uFill;
+uniform vec4 uDog, uChin; uniform float uDogSize, uDogShade, uNight, uDim; uniform vec2 uMist; uniform vec3 uMistCol, uFill, uHaze, uHazeSun;
 vec2 besideDog(vec2 p){ p -= uDog.xy; return vec2(uDog.w*p.x-uDog.z*p.y, uDog.z*p.x+uDog.w*p.y)/uDogSize; } // ground position in his frame, in lengths of his
 float sat(float x){ return clamp(x, 0., 1.); }
 float hash21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
